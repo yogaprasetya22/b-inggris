@@ -245,6 +245,20 @@ function initSchema(db: DatabaseSync): void {
       PRIMARY KEY (student_id, lesson_id)
     );
 
+    -- Log setiap panggilan AI: untuk melacak jawaban aneh & membandingkan versi prompt / model
+    CREATE TABLE IF NOT EXISTS ai_calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      model TEXT,
+      prompt_version TEXT,
+      duration_ms INTEGER,
+      prompt_chars INTEGER,
+      ok INTEGER NOT NULL,
+      error TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_calls_at ON ai_calls(at);
+
     CREATE TABLE IF NOT EXISTS lesson_materials (
       lesson_id INTEGER PRIMARY KEY,
       material_json TEXT NOT NULL,
@@ -645,6 +659,49 @@ function migrateRemoveSchoolLabelsV5(db: DatabaseSync): void {
   }
 }
 
+/** Teks soal yang diperbarui di data (bukan struktur): samakan isi DB tanpa menyentuh jawaban siswa */
+function migrateQuestionTextsV10(db: DatabaseSync): void {
+  if (getAppState<boolean>(db, 'questionTextsV10', false)) return;
+  const update = db.prepare('UPDATE questions SET explanation = ?, hint = ? WHERE id = ?');
+  for (const lesson of SEED_LESSONS) {
+    for (const q of lesson.questions) {
+      if (q.id === 'p12-q10') update.run(q.explanation || null, q.hint, q.id);
+    }
+  }
+  setAppState(db, 'questionTextsV10', true);
+}
+
+export function logAiCall(entry: {
+  purpose: string;
+  model?: string;
+  promptVersion: string;
+  durationMs: number;
+  promptChars: number;
+  ok: boolean;
+  error?: string;
+}): void {
+  try {
+    const db = getDb();
+    db.prepare(
+      `INSERT INTO ai_calls (at, purpose, model, prompt_version, duration_ms, prompt_chars, ok, error)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      new Date().toISOString(),
+      entry.purpose,
+      entry.model || null,
+      entry.promptVersion,
+      Math.round(entry.durationMs),
+      entry.promptChars,
+      entry.ok ? 1 : 0,
+      entry.error ? entry.error.slice(0, 300) : null
+    );
+    // Simpan 5000 log terakhir saja
+    db.exec('DELETE FROM ai_calls WHERE id <= (SELECT MAX(id) - 5000 FROM ai_calls)');
+  } catch {
+    // Log tidak boleh menggagalkan jawaban
+  }
+}
+
 export function getDb(): DatabaseSync {
   if (!dbInstance) {
     dbInstance = new DatabaseSync(DB_PATH);
@@ -656,6 +713,7 @@ export function getDb(): DatabaseSync {
     migrateHandbookBreakdownsV8(dbInstance);
     migrateMethodAndUiConfigV6(dbInstance);
     migrateLegacyJsonIfEmpty(dbInstance);
+    migrateQuestionTextsV10(dbInstance);
   }
   return dbInstance;
 }

@@ -1977,7 +1977,7 @@ const BASE_LESSONS: Lesson[] = [
         instruction: 'Pakai pola "This PR adds/fixes...", "Could you...?", atau "What do you think about...?".',
         placeholder: 'Contoh: This PR fixes the search bug. Could you take a look when you have time?',
         requiredKeywords: ['pr', 'adds', 'fixes', 'could', 'think', 'check', 'looks good', 'feat', 'fix'],
-        hint: 'Gabungkan pola dari Pertemuan 1–12!',
+        hint: 'Gabungkan pola dari Pertemuan 1–12.',
         explanation: 'Minggu 4 selesai. Lanjutkan ke Pertemuan 13 untuk naik ke level menuju mahir.',
       },
     ],

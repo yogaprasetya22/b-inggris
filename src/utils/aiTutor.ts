@@ -3,8 +3,12 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findLessonAndQuestionFromDb as findLessonAndQuestion } from './db.ts';
+import { findLessonAndQuestionFromDb as findLessonAndQuestion, getHandbookFromDb, logAiCall } from './db.ts';
+
+/** Naikkan setiap kali isi prompt berubah, supaya log & eval bisa membandingkan versi */
+export const PROMPT_VERSION = '2026-12-02.memory-grounding';
 import type {
+  HandbookEntry,
   AiContextStyle,
   AiResponseFormat,
   AiThreadExample,
@@ -55,7 +59,7 @@ function activeModels(preferred?: string): string[] {
 }
 
 /** Jalankan satu turn; kalau modelnya ditolak, coba model berikutnya */
-async function runWithModelFallback(
+async function runWithModelFallbackRaw(
   pick: (model: string) => WarmAgyWorker,
   prompt: string,
   timeoutMs: number,
@@ -85,6 +89,34 @@ async function runWithModelFallback(
     }
   }
   throw lastErr;
+}
+
+/** Sama seperti runWithModelFallbackRaw, ditambah log ke tabel ai_calls */
+async function runWithModelFallback(
+  pick: (model: string) => WarmAgyWorker,
+  prompt: string,
+  timeoutMs: number,
+  preferred?: string,
+  images?: AiImage[],
+  purpose = 'tutor'
+): Promise<TurnResult & { model: string }> {
+  const started = Date.now();
+  try {
+    const result = await runWithModelFallbackRaw(pick, prompt, timeoutMs, preferred, images);
+    logAiCall({ purpose, model: result.model, promptVersion: PROMPT_VERSION, durationMs: Date.now() - started, promptChars: prompt.length, ok: true });
+    return result;
+  } catch (err) {
+    logAiCall({
+      purpose,
+      model: preferred,
+      promptVersion: PROMPT_VERSION,
+      durationMs: Date.now() - started,
+      promptChars: prompt.length,
+      ok: false,
+      error: (err as Error)?.message,
+    });
+    throw err;
+  }
 }
 
 const DEFAULT_MODEL = MODEL_CHAIN[0];
@@ -570,7 +602,9 @@ export async function runAiJsonPrompt(prompt: string, timeoutMs = 120000): Promi
     (model) => getPool(model, `${model}#gen`, 1)[0],
     prompt,
     timeoutMs,
-    GENERATOR_MODEL
+    GENERATOR_MODEL,
+    undefined,
+    'generate'
   );
   return extractJsonObject(result.rawResponse);
 }
@@ -646,19 +680,78 @@ function summarizeHistory(chatHistory: AiThreadMessage[]): string {
     .join('\n');
 }
 
+let handbookCache: { at: number; entries: HandbookEntry[] } | null = null;
+
+/**
+ * Grounding: ambil entri Buku Saku yang paling relevan dengan soal & pertanyaan siswa,
+ * supaya penjelasan tutor mengikuti materi aplikasi (bukan versi karangan model).
+ */
+export function retrieveHandbookEntries(lesson: Lesson, question: Question, userText = '', k = 3): HandbookEntry[] {
+  if (!handbookCache || Date.now() - handbookCache.at > 5 * 60_000) {
+    try {
+      handbookCache = { at: Date.now(), entries: getHandbookFromDb() };
+    } catch {
+      return [];
+    }
+  }
+  const words = (t: string) =>
+    String(t || '')
+      .toLowerCase()
+      .replace(/[^a-z' ]+/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 1);
+  // Kata Indonesia yang terlalu umum (alias seperti "itu", "ini") membuat pencocokan berisik
+  const STOP = new Set(['itu', 'ini', 'yang', 'dan', 'di', 'ke', 'apa', 'kapan', 'aku', 'saya', 'ada', 'dari', 'pakai', 'dipakai', 'soal']);
+  const asked = new Set(words(userText).filter((w) => !STOP.has(w)));
+  const inQuestion = new Set(
+    words([question.prompt, question.template, ...(question.acceptedAnswers || []), ...(question.options || [])].join(' '))
+  );
+  const scored = handbookCache.entries.map((e) => {
+    const keys = [e.keyword, ...(e.aliases || [])].map((x) => x.toLowerCase().trim()).filter(Boolean);
+    let score = 0;
+    for (const key of keys) {
+      const parts = key.split(/\s+/);
+      const hit = (set: Set<string>) => parts.every((p) => set.has(p));
+      if (hit(asked)) score += 6; // kata yang ditanyakan siswa paling penting
+      if (hit(inQuestion)) score += 3;
+    }
+    if (e.lessonId === lesson.id) score += 1;
+    return { e, score };
+  });
+  return scored
+    .filter((x) => x.score >= 4) // ditanyakan siswa, atau ada di soal + dari pertemuan ini
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k)
+    .map((x) => x.e);
+}
+
+function formatHandbookReference(entries: HandbookEntry[]): string {
+  return entries
+    .map(
+      (e) =>
+        `- ${e.keyword} = ${e.meaningId}. Rumus: ${e.quickFormula}. ${e.simpleExplain}` +
+        (e.trapNote ? ` Awas: ${e.trapNote}` : '') +
+        (e.examples?.[0] ? ` Contoh: ${e.examples[0].en} (${e.examples[0].id})` : '')
+    )
+    .join('\n');
+}
+
 function buildBaseContext({
   lesson,
   question,
   currentAnswer = '',
   chatHistory = [],
   memory = '',
+  userText = '',
 }: {
   lesson: Lesson;
   question: Question;
   currentAnswer?: string;
   chatHistory?: AiThreadMessage[];
   memory?: string;
+  userText?: string;
 }): string {
+  const reference = formatHandbookReference(retrieveHandbookEntries(lesson, question, userText));
   const acceptedText =
     Array.isArray(question.acceptedAnswers) && question.acceptedAnswers.length > 0
       ? question.acceptedAnswers.join(' | ')
@@ -687,6 +780,9 @@ function buildBaseContext({
     `- Jawaban siswa saat ini: ${currentAnswer ? `"${currentAnswer}"` : '(belum diisi)'}`,
     '',
     `RIWAYAT DISKUSI SOAL INI:\n${summarizeHistory(chatHistory)}`,
+    reference
+      ? `\nREFERENSI BUKU SAKU APLIKASI (pakai istilah & aturan ini; jangan bertentangan dengannya):\n${reference}`
+      : '',
     memory
       ? `\nMEMORI BELAJAR SISWA (dari aplikasi, data nyata):\n${memory}\n` +
         'Pakai memori ini untuk memahami maksud permintaan yang singkat atau lanjutan ' +
@@ -810,7 +906,29 @@ function buildPracticeTask(kind: PracticeKind | 'mixed', userQuestion: string, c
 }
 
 /** Rapikan item latihan dari AI supaya selalu bisa dikerjakan di UI */
+/** Teks yang terlihat sebelum menjawab tidak boleh memuat jawaban (≥ 3 kata, abaikan kapital/tanda baca) */
+function leaksAnswer(visible: unknown, answer: unknown): boolean {
+  const norm = (t: unknown) =>
+    String(t || '').toLowerCase().replace(/[\u2019']/g, '').replace(/[.,!?;:"()\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const a = norm(answer);
+  return a.split(' ').length >= 3 && norm(visible).includes(a);
+}
+
+/** Guardrail: buang petunjuk yang membocorkan jawaban, tolak soal yang tidak bisa dikerjakan */
+export function guardPracticeItem(ex: AiThreadExample): AiThreadExample | null {
+  if (ex.kind === 'blank' && !/_{2,}/.test(ex.en)) return null;
+  const answers = [ex.answer, ...(ex.acceptedAnswers || [])];
+  const safe = { ...ex };
+  if (answers.some((a) => leaksAnswer(safe.hint, a))) safe.hint = undefined;
+  // Kalimat Indonesia / tugas yang terlihat tidak boleh berisi jawaban Inggrisnya
+  if ((ex.kind === 'sentence' || ex.kind === 'lego') && answers.some((a) => leaksAnswer(ex.id, a))) return null;
+  return safe;
+}
+
 function fixPracticeItem(ex: AiThreadExample): AiThreadExample | null {
+  const guarded = guardPracticeItem(ex);
+  if (!guarded) return null;
+  ex = guarded;
   if (ex.kind === 'mcq') {
     const opts = Array.from(new Set((ex.options || []).map((o) => o.trim()).filter(Boolean)));
     if (!ex.answer || !/_{2,}/.test(ex.en)) return null;
@@ -1067,7 +1185,7 @@ export function buildScopedQuestionPrompt({
   followUpQuestionType?: string;
 }): string {
   const contextBlock =
-    buildBaseContext({ lesson, question, currentAnswer, chatHistory, memory }) +
+    buildBaseContext({ lesson, question, currentAnswer, chatHistory, memory, userText: userQuestion || sentence }) +
     (followUpOf
       ? `\n\nPERMINTAAN INI ADALAH LANJUTAN dari permintaan sebelumnya: "${followUpOf}". ` +
         'Ikuti jenis & format yang sama, buat isi yang BARU (jangan mengulang), dan terapkan perubahan yang diminta (misal lebih susah).'
@@ -1334,7 +1452,8 @@ export async function askAntigravityTutor({
     prompt + imageNote,
     images.length ? 90000 : 45000,
     tutorModelContext.getStore(),
-    images
+    images,
+    `tutor:${normalizedMode}${normalizedMode === 'qa' ? `:${resolvedFormat}` : ''}`
   );
   console.log(
     `[ai-tutor] ${normalizedMode} ${((Date.now() - startedAt) / 1000).toFixed(1)}s (model ${result.durationSeconds.toFixed(1)}s, ${result.model})`
@@ -1503,7 +1622,9 @@ export async function checkPracticeAnswer({
     (model) => getWorker(model),
     prompt,
     45000,
-    tutorModelContext.getStore()
+    tutorModelContext.getStore(),
+    undefined,
+    'practice-check'
   );
   const data = extractJsonObject(result.rawResponse) || {};
   return {

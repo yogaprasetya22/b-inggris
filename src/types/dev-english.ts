@@ -55,6 +55,8 @@ export interface Lesson {
   lockedReason?: string;
   passed?: boolean;
   attempt?: number;
+  /** Skor terbaik (0-1) dari semua percobaan, supaya XP tidak turun saat latihan ulang */
+  bestScore?: number;
   setSource?: 'ai' | 'fallback' | 'legacy';
 }
 

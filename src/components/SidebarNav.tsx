@@ -69,7 +69,7 @@ export function SidebarNav({
                 <span
                   className={cn(
                     'mt-0.5 inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums',
-                    isDone ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
+                    isDone || lesson.passed ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
                   )}
                 >
                   {isLocked ? (

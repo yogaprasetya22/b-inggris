@@ -234,6 +234,7 @@ export function getStudentCurriculum(studentId: string): Lesson[] {
       locked: false,
       passed: Boolean(row.passed),
       attempt: Number(row.attempt),
+      bestScore: Number(row.best_score) || 0,
       setSource: (set?.source as Lesson['setSource']) || 'fallback',
     };
   });

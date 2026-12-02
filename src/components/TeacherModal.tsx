@@ -89,7 +89,7 @@ export function TeacherModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Kirim Hasil ke Guru (Antigravity)</DialogTitle>
           <DialogDescription>
@@ -105,7 +105,7 @@ export function TeacherModal({
           rows={10}
           value={reportText}
           onChange={(e) => setReportText(e.target.value)}
-          className="font-mono text-xs leading-relaxed sm:text-sm"
+          className="max-h-[45dvh] min-h-40 overflow-y-auto font-mono text-xs leading-relaxed [field-sizing:fixed] sm:text-sm"
         />
 
         <DialogFooter className="gap-2 sm:justify-between">

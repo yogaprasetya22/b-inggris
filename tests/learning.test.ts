@@ -297,3 +297,22 @@ test('memori tutor dirakit dari jejak sesi & profil belajar siswa itu saja', () 
   const otherLesson = learning.getStudentCurriculum(other)[0];
   assert.doesNotMatch(learning.buildTutorMemory(other, otherLesson.id, otherLesson.questions[0].id), /serupa 5/);
 });
+
+test('guardrail latihan: petunjuk yang membocorkan jawaban dibuang', async () => {
+  const { guardPracticeItem } = await import('../src/utils/aiTutor.ts');
+  const leaky = guardPracticeItem({ kind: 'sentence', en: 'I read the note.', id: 'Saya membaca catatan.', answer: 'I read the note', hint: 'Tulis: I read the note.' })!;
+  assert.equal(leaky.hint, undefined);
+  const ok = guardPracticeItem({ kind: 'sentence', en: 'I read the note.', id: 'Saya membaca catatan.', answer: 'I read the note', hint: 'Siapa + kata kerja + apa' })!;
+  assert.equal(ok.hint, 'Siapa + kata kerja + apa');
+  assert.equal(guardPracticeItem({ kind: 'blank', en: 'I read the note.', answer: 'read' }), null); // tanpa ___
+  assert.equal(guardPracticeItem({ kind: 'lego', en: '', id: 'Susun: we fix the bug', answer: 'we fix the bug' }), null);
+});
+
+test('grounding: entri Buku Saku yang relevan diambil untuk pertanyaan siswa', async () => {
+  const { retrieveHandbookEntries } = await import('../src/utils/aiTutor.ts');
+  const { findLessonAndQuestion } = await import('../src/data/lessons.ts');
+  const f = findLessonAndQuestion({ lessonId: 1, questionId: 'p1-q2' })!;
+  const keys = retrieveHandbookEntries(f.lesson, f.question, 'bedanya is dan are').map((e) => e.keyword);
+  assert.ok(keys.includes('is') && keys.includes('are'), keys.join(', '));
+  assert.ok(keys.length <= 3);
+});

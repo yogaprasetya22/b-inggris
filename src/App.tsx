@@ -89,7 +89,7 @@ export function App() {
             <Card className="p-0">
               <div className="border-b px-4 py-3">
                 <h2 className="text-sm font-semibold">Kurikulum</h2>
-                <p className="text-xs text-muted-foreground">Kerjakan berurutan dari Pertemuan 1.</p>
+                <p className="text-xs text-muted-foreground">Kerjakan berurutan dari Pertemuan 0</p>
               </div>
               <ScrollArea className="h-[calc(100vh-155px)] px-3 py-3">
                 <SidebarNav
@@ -247,7 +247,7 @@ export function App() {
         <SheetContent side="left" className="w-[320px] p-0">
           <SheetHeader className="border-b px-4 py-3">
             <SheetTitle>Kurikulum</SheetTitle>
-            <SheetDescription>Kerjakan berurutan dari Pertemuan 1.</SheetDescription>
+            <SheetDescription>Kerjakan berurutan dari Pertemuan 0</SheetDescription>
           </SheetHeader>
           <ScrollArea className="h-[calc(100vh-88px)] px-3 py-3">
             <SidebarNav
