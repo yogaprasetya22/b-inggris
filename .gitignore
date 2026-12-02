@@ -1,0 +1,11 @@
+node_modules/
+dist/
+# Database lokal & progres siswa (data pribadi, bukan kode)
+*.db
+*.db-shm
+*.db-wal
+progress-siswa.json
+.playwright-mcp/
+.env
+.env.*
+*.log
