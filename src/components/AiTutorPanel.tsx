@@ -11,6 +11,7 @@ import {
   SparklesIcon,
   Maximize2,
   Minimize2,
+  ArrowDown,
   BookOpenText,
   PanelRightClose,
   PanelRightOpen,
@@ -410,6 +411,8 @@ export function AiTutorPanel({
   // Desktop: chat punya kotak scroll sendiri → gulir ke pesan terbaru.
   // HP: chat ikut scroll halaman (satu scroll saja), jadi jangan menarik halaman.
   const [fullscreen, setFullscreen] = useState(false);
+  /** Layar penuh: tombol ↓ muncul kalau sudah scroll jauh dari pesan terbaru */
+  const [showScrollDown, setShowScrollDown] = useState(false);
   /** HP: di layar penuh, contekan ditampilkan bergantian dengan chat */
   const [showCheatMobile, setShowCheatMobile] = useState(false);
   /** Desktop: panel contekan di kanan bisa ditutup seperti panel samping aplikasi chat */
@@ -435,6 +438,7 @@ export function AiTutorPanel({
     if (el && getComputedStyle(el).overflowY === 'auto') {
       el.scrollTop = el.scrollHeight;
     }
+    setShowScrollDown(false);
   }, [thread.length, aiLoading, question.id, fullscreen]);
 
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -559,7 +563,7 @@ export function AiTutorPanel({
         className={cn(
           'flex flex-col',
           // Layar penuh ala aplikasi chat: satu area scroll, kolom tanya mengambang di bawah
-          fullscreen ? 'min-h-0 w-full flex-1 gap-0 p-0' : 'gap-3.5 p-4',
+          fullscreen ? 'min-h-0 min-w-0 w-full flex-1 gap-0 p-0' : 'gap-3.5 p-4',
           fullscreen && showCheatMobile && 'max-lg:hidden'
         )}
       >
@@ -584,8 +588,15 @@ export function AiTutorPanel({
           </div>
           )
         ) : (
+          // Layar penuh: area chat punya scroll sendiri; tombol ↓ menempel di bawahnya
+          <div className={cn(fullscreen ? 'relative flex min-h-0 flex-1 flex-col' : 'contents')}>
           <div
             ref={streamRef}
+            onScroll={(e) => {
+              if (!fullscreen) return;
+              const el = e.currentTarget;
+              setShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+            }}
             className={cn(
               'overflow-x-hidden',
               fullscreen
@@ -875,6 +886,18 @@ export function AiTutorPanel({
                 </Message>
               )}
             </MessageGroup>
+          </div>
+          {fullscreen && showScrollDown && (
+            <button
+              type="button"
+              onClick={() => streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight, behavior: 'smooth' })}
+              aria-label="Ke pesan terbaru"
+              title="Ke pesan terbaru"
+              className="absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border bg-card text-foreground shadow-md transition-colors hover:bg-muted"
+            >
+              <ArrowDown className="size-4" />
+            </button>
+          )}
           </div>
         )}
 
