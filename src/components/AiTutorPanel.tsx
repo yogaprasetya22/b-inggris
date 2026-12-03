@@ -567,7 +567,7 @@ export function AiTutorPanel({
         className={cn(
           'flex flex-col',
           // Layar penuh ala aplikasi chat: satu area scroll, kolom tanya mengambang di bawah
-          fullscreen ? 'min-h-0 min-w-0 w-full flex-1 gap-0 p-0' : 'gap-3.5 p-4',
+          fullscreen ? 'relative min-h-0 min-w-0 w-full flex-1 gap-0 p-0' : 'gap-3.5 p-4',
           fullscreen && showCheatMobile && 'max-lg:hidden'
         )}
       >
@@ -601,7 +601,8 @@ export function AiTutorPanel({
               const el = e.currentTarget;
               const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
               setShowScrollDown(dist > 160);
-              setAtBottom(dist <= 24);
+              // Ambang berbeda (histeresis) supaya status tidak bolak-balik di perbatasan
+              setAtBottom((prev) => (prev ? dist <= 96 : dist <= 24));
             }}
             className={cn(
               'overflow-x-hidden',
@@ -610,7 +611,7 @@ export function AiTutorPanel({
                 : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:rounded-xl sm:border sm:bg-background sm:p-5'
             )}
           >
-            <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-5xl px-4 py-6 sm:px-6')}>
+            <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-5xl px-4 pt-6 pb-60 sm:px-6')}>
               {thread.map((msg, idx) => {
                 if (msg.role === 'user') {
                   return (
@@ -899,7 +900,7 @@ export function AiTutorPanel({
               onClick={() => streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight, behavior: 'smooth' })}
               aria-label="Ke pesan terbaru"
               title="Ke pesan terbaru"
-              className="absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border bg-card text-foreground shadow-md transition-colors hover:bg-muted"
+              className="absolute bottom-28 left-1/2 z-20 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border bg-card text-foreground shadow-md transition-colors hover:bg-muted"
             >
               <ArrowDown className="size-4" />
             </button>
@@ -916,7 +917,10 @@ export function AiTutorPanel({
         <div
           className={cn(
             'flex flex-col gap-2.5',
-            fullscreen && 'mx-auto w-full max-w-5xl shrink-0 px-4 pt-2 pb-3 sm:px-6 sm:pb-4'
+            // Layar penuh: bilah bawah MENGAMBANG di atas chat, jadi muncul/hilangnya chip
+            // tidak mengubah tinggi area chat (penyebab layar bergetar)
+            fullscreen &&
+              'absolute inset-x-0 bottom-0 z-10 mx-auto w-full max-w-5xl bg-gradient-to-t from-card from-70% to-transparent px-4 pt-6 pb-3 sm:px-6 sm:pb-4'
           )}
         >
           {/* Chip: disembunyikan saat scroll ke atas di layar penuh, supaya isi chat terlihat jelas */}
