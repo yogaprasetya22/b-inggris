@@ -1,6 +1,8 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -74,20 +76,125 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown): vo
   res.end(JSON.stringify(payload));
 }
 
+type Middlewares = ViteDevServer['middlewares'];
+
+/** Batas permintaan AI per pengunjung (link ngrok bisa dibuka siapa saja; AI memakai akunmu) */
+const AI_LIMIT_PER_MIN = Number(process.env.AI_RATE_LIMIT_PER_MIN) || 20;
+const aiHits = new Map<string, number[]>();
+function aiRateLimited(key: string): boolean {
+  const now = Date.now();
+  const recent = (aiHits.get(key) || []).filter((t) => now - t < 60_000);
+  recent.push(now);
+  aiHits.set(key, recent);
+  if (aiHits.size > 5000) aiHits.clear();
+  return recent.length > AI_LIMIT_PER_MIN;
+}
+const AI_PATHS = new Set(['/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+
+// Perintah vite selalu dijalankan dari folder proyek (npm run …)
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+
+/** Saat build: simpan versi .br & .gz untuk setiap aset teks, supaya server tinggal mengirim */
+function precompressPlugin(): Plugin {
+  return {
+    name: 'precompress-assets',
+    apply: 'build',
+    closeBundle() {
+      const walk = (dir: string): string[] =>
+        fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
+        );
+      for (const file of walk(DIST_DIR)) {
+        if (!/\.(js|css|html|svg|json|txt)$/.test(file)) continue;
+        const raw = fs.readFileSync(file);
+        if (raw.length < 1024) continue;
+        fs.writeFileSync(`${file}.br`, brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 } }));
+        fs.writeFileSync(`${file}.gz`, gzipSync(raw, { level: 9 }));
+      }
+    },
+  };
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+};
+
+/** Mode produksi (npm run share): aset dikirim terkompres & di-cache permanen */
+function installProductionMiddlewares(middlewares: Middlewares) {
+  // Kirim file .br / .gz hasil build kalau browser mendukung
+  middlewares.use((req, res, next) => {
+    const url = (req.url || '/').split('?')[0];
+    if (req.method !== 'GET' || url.startsWith('/api/')) return next();
+    const rel = url === '/' ? '/index.html' : url;
+    const file = path.join(DIST_DIR, path.normalize(rel));
+    if (!file.startsWith(DIST_DIR + path.sep)) return next();
+    const type = CONTENT_TYPES[path.extname(file)];
+    if (!type) return next();
+    const accept = String(req.headers['accept-encoding'] || '');
+    const variant =
+      /\bbr\b/.test(accept) && fs.existsSync(`${file}.br`)
+        ? { ext: '.br', enc: 'br' }
+        : /\bgzip\b/.test(accept) && fs.existsSync(`${file}.gz`)
+        ? { ext: '.gz', enc: 'gzip' }
+        : null;
+    if (!variant) return next();
+    const body = fs.readFileSync(`${file}${variant.ext}`);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Encoding', variant.enc);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', body.length);
+    res.setHeader('Cache-Control', url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+    res.end(body);
+  });
+  middlewares.use((req, res, next) => {
+    const url = req.url || '';
+    if (url.startsWith('/assets/')) {
+      // Nama file berisi hash → aman di-cache selamanya
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (!url.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+    next();
+  });
+}
+
 function teacherSyncPlugin(): Plugin {
   return {
     name: 'teacher-sync-plugin',
     configureServer(server) {
+      installApi(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      installProductionMiddlewares(server.middlewares);
+      installApi(server.middlewares);
+    },
+  };
+}
+
+function installApi(middlewares: Middlewares) {
       prewarmAntigravityWorker();
       void listAiModels().catch(() => {});
       startStockFiller();
       // Model pilihan dari navbar berlaku untuk semua panggilan tutor dalam request ini
-      server.middlewares.use((req, _res, next) => {
+      middlewares.use((req, _res, next) => {
         const chosen = String(req.headers['x-ai-model'] || '');
         tutorModelContext.run(isKnownModel(chosen) ? chosen : undefined, next);
       });
-      server.middlewares.use(async (req, res, next) => {
+      middlewares.use(async (req, res, next) => {
         const urlPath = req.url?.split('?')[0];
+
+        if (urlPath && AI_PATHS.has(urlPath) && req.method === 'POST') {
+          const who = String(req.headers['x-student-id'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?');
+          if (aiRateLimited(who)) {
+            sendJson(res, 429, { ok: false, error: 'Terlalu banyak permintaan ke AI. Tunggu sebentar lalu coba lagi.' });
+            return;
+          }
+        }
 
         if (urlPath === '/api/ai-models' && req.method === 'GET') {
           try {
@@ -524,14 +631,30 @@ function teacherSyncPlugin(): Plugin {
 
         next();
       });
-    },
-  };
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  preview: {
+    port: Number(process.env.PORT) || 4180,
+    host: true,
+    // Diakses lewat domain ngrok
+    allowedHosts: true,
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Pustaka jarang berubah → file terpisah, tetap ter-cache saat kode aplikasi diperbarui
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'],
+          ui: ['radix-ui', 'lucide-react'],
+        },
+      },
+    },
+  },
   server: {
+    allowedHosts: true,
     port: 5180,
     strictPort: false,
     host: true,
@@ -544,5 +667,6 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
-  plugins: [react(), tailwindcss(), teacherSyncPlugin()],
+  plugins: [
+    precompressPlugin(),react(), tailwindcss(), teacherSyncPlugin()],
 });
