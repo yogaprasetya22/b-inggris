@@ -9,6 +9,8 @@ import {
   Trash2,
   X,
   SparklesIcon,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -396,12 +398,29 @@ export function AiTutorPanel({
 
   // Desktop: chat punya kotak scroll sendiri → gulir ke pesan terbaru.
   // HP: chat ikut scroll halaman (satu scroll saja), jadi jangan menarik halaman.
+  const [fullscreen, setFullscreen] = useState(false);
+
+  // Layar penuh: kunci scroll halaman di belakang, Esc untuk keluar
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fullscreen]);
+
   useEffect(() => {
     const el = streamRef.current;
     if (el && getComputedStyle(el).overflowY === 'auto') {
       el.scrollTop = el.scrollHeight;
     }
-  }, [thread.length, aiLoading, question.id]);
+  }, [thread.length, aiLoading, question.id, fullscreen]);
 
   const [attachments, setAttachments] = useState<string[]>([]);
   const [pasteError, setPasteError] = useState('');
@@ -449,7 +468,18 @@ export function AiTutorPanel({
   }
 
   return (
-    <Card id="tutor-panel" className="mt-6 scroll-mt-4 gap-0 border-border bg-card py-0 shadow-xs -mx-4 rounded-none ring-0 border-y sm:mx-0 sm:rounded-xl sm:border-y-0 sm:ring-1">
+    <Card
+      id="tutor-panel"
+      className={cn(
+        'gap-0 border-border bg-card py-0',
+        fullscreen
+          ? 'fixed inset-0 z-50 m-0 h-[100dvh] rounded-none ring-0'
+          : 'mt-6 scroll-mt-4 -mx-4 rounded-none border-y shadow-xs ring-0 sm:mx-0 sm:rounded-xl sm:border-y-0 sm:ring-1'
+      )}
+      role={fullscreen ? 'dialog' : undefined}
+      aria-modal={fullscreen || undefined}
+      aria-label={fullscreen ? 'Tutor Pribadi layar penuh' : undefined}
+    >
       <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="flex size-5 items-center justify-center rounded-md bg-primary font-mono text-[10px] font-semibold text-primary-foreground">
@@ -457,12 +487,30 @@ export function AiTutorPanel({
           </span>
           <span className="text-xs font-semibold text-foreground sm:text-sm">Tutor Pribadi</span>
         </div>
-        <span className="text-xs text-muted-foreground">
-          Pertemuan {lesson.id}, Soal {questionIndex + 1}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            Pertemuan {lesson.id}, Soal {questionIndex + 1}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setFullscreen((f) => !f)}
+            aria-label={fullscreen ? 'Keluar dari layar penuh' : 'Layar penuh'}
+            title={fullscreen ? 'Keluar dari layar penuh (Esc)' : 'Layar penuh'}
+          >
+            {fullscreen ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+        </div>
       </div>
 
-      <CardContent className="flex flex-col gap-3.5 p-4">
+      <CardContent
+        className={cn(
+          'flex flex-col gap-3.5 p-4',
+          // Layar penuh: chat mengisi sisa tinggi, kolom tanya tetap di bawah
+          fullscreen && 'mx-auto min-h-0 w-full max-w-4xl flex-1'
+        )}
+      >
         {thread.length === 0 && !aiLoading ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center sm:min-h-[180px] sm:py-8">
             <div className="text-sm font-medium text-foreground sm:text-base">
@@ -475,7 +523,12 @@ export function AiTutorPanel({
         ) : (
           <div
             ref={streamRef}
-            className="overflow-x-hidden sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5"
+            className={cn(
+              'overflow-x-hidden',
+              fullscreen
+                ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
+                : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
+            )}
           >
             <MessageGroup className="gap-5">
               {thread.map((msg, idx) => {
