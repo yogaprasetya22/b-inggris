@@ -11,6 +11,9 @@ import {
   SparklesIcon,
   Maximize2,
   Minimize2,
+  BookOpenText,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -404,6 +407,8 @@ export function AiTutorPanel({
   const [fullscreen, setFullscreen] = useState(false);
   /** HP: di layar penuh, contekan ditampilkan bergantian dengan chat */
   const [showCheatMobile, setShowCheatMobile] = useState(false);
+  /** Desktop: panel contekan di kanan bisa ditutup seperti panel samping aplikasi chat */
+  const [cheatOpenDesktop, setCheatOpenDesktop] = useState(true);
 
   // Layar penuh: kunci scroll halaman di belakang, Esc untuk keluar
   useEffect(() => {
@@ -485,7 +490,12 @@ export function AiTutorPanel({
       aria-modal={fullscreen || undefined}
       aria-label={fullscreen ? 'Tutor Pribadi layar penuh' : undefined}
     >
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2 border-b px-4',
+          fullscreen ? 'h-12 shrink-0 bg-card' : 'bg-muted/40 py-2.5'
+        )}
+      >
         <div className="flex items-center gap-2">
           <span className="flex size-5 items-center justify-center rounded-md bg-primary font-mono text-[10px] font-semibold text-primary-foreground">
             AI
@@ -497,16 +507,31 @@ export function AiTutorPanel({
             Pertemuan {lesson.id}, Soal {questionIndex + 1}
           </span>
           {fullscreen && cheatSheet && (
-            <Button
-              type="button"
-              variant={showCheatMobile ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs lg:hidden"
-              onClick={() => setShowCheatMobile((v) => !v)}
-              aria-pressed={showCheatMobile}
-            >
-              {showCheatMobile ? 'Chat' : 'Contekan'}
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={showCheatMobile ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-7 gap-1.5 px-2 text-xs lg:hidden"
+                onClick={() => setShowCheatMobile((v) => !v)}
+                aria-pressed={showCheatMobile}
+              >
+                <BookOpenText className="size-4" />
+                {showCheatMobile ? 'Chat' : 'Contekan'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="hidden lg:inline-flex"
+                onClick={() => setCheatOpenDesktop((v) => !v)}
+                aria-pressed={cheatOpenDesktop}
+                aria-label={cheatOpenDesktop ? 'Tutup Contekan Cepat' : 'Buka Contekan Cepat'}
+                title={cheatOpenDesktop ? 'Tutup Contekan Cepat' : 'Buka Contekan Cepat'}
+              >
+                {cheatOpenDesktop ? <PanelRightClose /> : <PanelRightOpen />}
+              </Button>
+            </>
           )}
           <Button
             type="button"
@@ -527,13 +552,23 @@ export function AiTutorPanel({
       <div className={cn(fullscreen && 'flex min-h-0 flex-1')}>
       <CardContent
         className={cn(
-          'flex flex-col gap-3.5 p-4',
-          // Layar penuh: chat mengisi sisa tinggi, kolom tanya tetap di bawah
-          fullscreen && 'mx-auto min-h-0 w-full max-w-4xl flex-1',
+          'flex flex-col',
+          // Layar penuh ala aplikasi chat: satu area scroll, kolom tanya mengambang di bawah
+          fullscreen ? 'min-h-0 w-full flex-1 gap-0 p-0' : 'gap-3.5 p-4',
           fullscreen && showCheatMobile && 'max-lg:hidden'
         )}
       >
         {thread.length === 0 && !aiLoading ? (
+          fullscreen ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
+              <div className="text-2xl font-medium text-foreground sm:text-3xl">
+                Mau belajar apa di Soal {questionIndex + 1}?
+              </div>
+              <div className="mt-2 max-w-md text-sm text-muted-foreground">
+                Tanya pola kalimat, minta soal latihan, atau uji 1 kalimat buatanmu
+              </div>
+            </div>
+          ) : (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center sm:min-h-[180px] sm:py-8">
             <div className="text-sm font-medium text-foreground sm:text-base">
               Tanya apa saja tentang soal ini atau uji 1 kalimat
@@ -542,17 +577,18 @@ export function AiTutorPanel({
               Jawaban fokus ke Soal {questionIndex + 1} dan tersimpan otomatis ke database.
             </div>
           </div>
+          )
         ) : (
           <div
             ref={streamRef}
             className={cn(
               'overflow-x-hidden',
               fullscreen
-                ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
+                ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
                 : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
             )}
           >
-            <MessageGroup className="gap-5">
+            <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-3xl px-4 py-6 sm:px-6')}>
               {thread.map((msg, idx) => {
                 if (msg.role === 'user') {
                   return (
@@ -805,15 +841,26 @@ export function AiTutorPanel({
         )}
 
         {aiError && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className={cn(fullscreen && 'mx-auto mb-2 w-[calc(100%-2rem)] max-w-3xl')}>
             <AlertDescription>{aiError}</AlertDescription>
           </Alert>
         )}
 
-        <div className="flex flex-col gap-2.5">
+        <div
+          className={cn(
+            'flex flex-col gap-2.5',
+            fullscreen && 'mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-3 sm:px-6 sm:pb-4'
+          )}
+        >
           {/* Chip: di HP satu baris yang bisa digeser, di layar lebar membungkus */}
           {!isCheckMode ? (
-            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            <div
+              className={cn(
+                'no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4',
+                // Layar penuh: satu baris yang bisa digeser, seperti saran di aplikasi chat
+                fullscreen ? 'sm:mx-0 sm:px-0' : 'sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0'
+              )}
+            >
               {uiConfig.aiQuickChips.map((chip) => (
                 <Button
                   key={chip.label}
@@ -969,9 +1016,11 @@ export function AiTutorPanel({
         <aside
           aria-label="Contekan Cepat"
           className={cn(
-            'min-h-0 shrink-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4',
+            'min-h-0 shrink-0 overflow-y-auto overscroll-contain border-l bg-muted/30 p-4',
             // Desktop: selalu di kanan. HP: menggantikan chat saat tombol Contekan aktif
-            showCheatMobile ? 'w-full lg:w-80' : 'hidden w-80 lg:block'
+            showCheatMobile ? 'w-full lg:w-80' : 'hidden w-80',
+            !showCheatMobile && cheatOpenDesktop && 'lg:block',
+            showCheatMobile && !cheatOpenDesktop && 'lg:hidden'
           )}
         >
           <div className="mb-3">
