@@ -588,7 +588,7 @@ export function AiTutorPanel({
                 : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
             )}
           >
-            <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-3xl px-4 py-6 sm:px-6')}>
+            <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-5xl px-4 py-6 sm:px-6')}>
               {thread.map((msg, idx) => {
                 if (msg.role === 'user') {
                   return (
@@ -841,7 +841,7 @@ export function AiTutorPanel({
         )}
 
         {aiError && (
-          <Alert variant="destructive" className={cn(fullscreen && 'mx-auto mb-2 w-[calc(100%-2rem)] max-w-3xl')}>
+          <Alert variant="destructive" className={cn(fullscreen && 'mx-auto mb-2 w-[calc(100%-2rem)] max-w-5xl')}>
             <AlertDescription>{aiError}</AlertDescription>
           </Alert>
         )}
@@ -849,7 +849,7 @@ export function AiTutorPanel({
         <div
           className={cn(
             'flex flex-col gap-2.5',
-            fullscreen && 'mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-3 sm:px-6 sm:pb-4'
+            fullscreen && 'mx-auto w-full max-w-5xl shrink-0 px-4 pt-2 pb-3 sm:px-6 sm:pb-4'
           )}
         >
           {/* Chip: di HP satu baris yang bisa digeser, di layar lebar membungkus */}
