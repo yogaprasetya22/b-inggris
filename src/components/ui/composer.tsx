@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowUp, Loader2, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface ComposerProps {
@@ -12,6 +12,8 @@ interface ComposerProps {
   loading?: boolean;
   /** Label aksesibel tombol kirim, mis. "Periksa jawaban" */
   submitLabel?: string;
+  /** Selama loading, tombol kirim berubah jadi tombol berhenti */
+  onCancel?: () => void;
   maxLines?: number;
   /** Boleh kirim walau teks kosong (mis. hanya gambar) */
   allowEmpty?: boolean;
@@ -42,6 +44,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     disabled,
     loading,
     submitLabel = 'Kirim',
+    onCancel,
     maxLines = 2,
     allowEmpty = false,
     top,
@@ -191,13 +194,19 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">{tools}</div>
         <button
           type="button"
-          onClick={onSubmit}
-          disabled={!canSubmit}
-          aria-label={submitLabel}
-          title={submitLabel}
+          onClick={loading && onCancel ? onCancel : onSubmit}
+          disabled={loading && onCancel ? false : !canSubmit}
+          aria-label={loading && onCancel ? 'Batalkan' : submitLabel}
+          title={loading && onCancel ? 'Batalkan' : submitLabel}
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-[opacity,background-color] hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground"
         >
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+          {loading && onCancel ? (
+            <Square className="size-3 fill-current" />
+          ) : loading ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <ArrowUp className="size-4" />
+          )}
         </button>
       </div>
     </div>

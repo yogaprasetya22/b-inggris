@@ -174,6 +174,8 @@ export function App() {
                 aiQuestionText={store.aiQuestionText}
                 aiSentenceText={store.aiSentenceText}
                 aiLoading={store.aiLoading}
+                aiPending={store.aiPending}
+                onCancelAi={store.cancelAi}
                 aiExamplesLoading={store.aiExamplesLoading}
                 aiExampleAskTarget={store.aiExampleAskTarget}
                 aiExampleDrafts={store.aiExampleDrafts}

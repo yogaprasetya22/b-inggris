@@ -274,6 +274,9 @@ export function useDevEnglishStore() {
   const [aiQuestionText, setAiQuestionText] = useState('');
   const [aiSentenceText, setAiSentenceText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiPending, setAiPending] = useState<{ text: string; mode: AiMode; images: string[] } | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const cancelAi = useCallback(() => aiAbortRef.current?.abort(), []);
   const [aiExamplesLoading, setAiExamplesLoading] = useState(false);
   const [aiExampleAskTarget, setAiExampleAskTarget] = useState('');
   const [aiExampleDrafts, setAiExampleDrafts] = useState<Record<string, string>>({});
@@ -607,9 +610,20 @@ export function useDevEnglishStore() {
 
       setAiLoading(true);
       setAiError('');
+      // Tampilkan pertanyaan langsung di chat selagi AI berpikir
+      setAiPending({ text: cleanText, mode, images });
+      // Kolom langsung kosong seperti aplikasi chat (dikembalikan kalau batal/gagal)
+      if (!fromChallengeSubmit) {
+        if (mode === 'check_sentence') setAiSentenceText('');
+        else setAiQuestionText('');
+      }
+      aiAbortRef.current?.abort();
+      const controller = new AbortController();
+      aiAbortRef.current = controller;
 
       try {
         const res = await fetch('/api/ai-ask', {
+          signal: controller.signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -686,9 +700,23 @@ export function useDevEnglishStore() {
           setAiSentenceText('');
         }
       } catch (err) {
-        setAiError(err instanceof Error ? err.message : 'Gagal menghubungi Antigravity AI.');
+        if (controller.signal.aborted) {
+          // Dibatalkan siswa: kembalikan teksnya ke kolom supaya bisa diubah/dikirim ulang
+          if (mode === 'check_sentence') setAiSentenceText(cleanText);
+          else setAiQuestionText(cleanText);
+        } else {
+          setAiError(err instanceof Error ? err.message : 'Gagal menghubungi Antigravity AI.');
+          if (!fromChallengeSubmit) {
+            if (mode === 'check_sentence') setAiSentenceText(cleanText);
+            else setAiQuestionText(cleanText);
+          }
+        }
       } finally {
-        setAiLoading(false);
+        if (aiAbortRef.current === controller) {
+          aiAbortRef.current = null;
+          setAiLoading(false);
+          setAiPending(null);
+        }
       }
     },
     [aiContextStyle, aiExampleCount, aiResponseFormat, currentLesson, currentQuestion, getUserAnswer]
@@ -1162,6 +1190,8 @@ export function useDevEnglishStore() {
     aiSentenceText,
     setAiSentenceText,
     aiLoading,
+    aiPending,
+    cancelAi,
     aiExamplesLoading,
     aiExampleAskTarget,
     aiExampleDrafts,

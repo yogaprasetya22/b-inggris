@@ -347,6 +347,9 @@ interface AiTutorPanelProps {
   aiQuestionText: string;
   aiSentenceText: string;
   aiLoading: boolean;
+  /** Pertanyaan yang sedang diproses AI (ditampilkan sebagai bubble) */
+  aiPending?: { text: string; mode: string; images: string[] } | null;
+  onCancelAi?: () => void;
   aiError: string;
   speechRate: number;
   uiConfig: UiConfigBundle;
@@ -382,6 +385,8 @@ export function AiTutorPanel({
   aiQuestionText,
   aiSentenceText,
   aiLoading,
+  aiPending,
+  onCancelAi,
   aiError,
   speechRate,
   uiConfig,
@@ -819,6 +824,30 @@ export function AiTutorPanel({
                 );
               })}
 
+              {aiLoading && aiPending && (
+                <Message align="end">
+                  <MessageContent className="gap-1">
+                    <Bubble align="end" variant="tinted">
+                      <BubbleContent className="border-primary/20 bg-accent px-4 py-2.5 text-sm text-foreground sm:text-base">
+                        {aiPending.mode === 'check_sentence' && (
+                          <Badge variant="secondary" className="mb-1.5 block w-fit text-[11px]">
+                            Uji Kalimat
+                          </Badge>
+                        )}
+                        {aiPending.images.length > 0 && (
+                          <div className="mb-2 flex flex-wrap justify-end gap-2">
+                            {aiPending.images.map((src, i) => (
+                              <img key={i} src={src} alt={`Gambar ${i + 1}`} className="max-h-48 rounded-lg border object-contain" />
+                            ))}
+                          </div>
+                        )}
+                        <div className="whitespace-pre-wrap leading-relaxed">{aiPending.text}</div>
+                      </BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
+              )}
+
               {aiLoading && (
                 <Message>
                   <MessageContent className="gap-1.5">
@@ -831,6 +860,15 @@ export function AiTutorPanel({
                       <BubbleContent className="flex items-center gap-2 px-3.5 py-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                         <span>Antigravity AI sedang berpikir...</span>
+                        {onCancelAi && (
+                          <button
+                            type="button"
+                            onClick={onCancelAi}
+                            className="ml-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground underline-offset-2 hover:underline"
+                          >
+                            Batalkan
+                          </button>
+                        )}
                       </BubbleContent>
                     </Bubble>
                   </MessageContent>
@@ -894,6 +932,7 @@ export function AiTutorPanel({
             onPaste={handlePaste}
             disabled={aiLoading}
             loading={aiLoading}
+            onCancel={onCancelAi}
             allowEmpty={attachments.length > 0}
             value={currentDraft}
             placeholder={

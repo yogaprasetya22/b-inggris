@@ -441,6 +441,11 @@ function installApi(middlewares: Middlewares) {
         }
 
         if (urlPath === '/api/ai-ask' && req.method === 'POST') {
+          // Siswa menekan Batalkan → koneksi ditutup; hasil AI jangan disimpan ke riwayat
+          let clientGone = false;
+          res.on('close', () => {
+            if (!res.writableEnded) clientGone = true;
+          });
           try {
             const incoming = await readJsonBody(req);
             const lessonId = Number(incoming.lessonId);
@@ -498,6 +503,8 @@ function installApi(middlewares: Middlewares) {
               responseFormat: incoming.responseFormat || 'auto',
               contextStyle: incoming.contextStyle || 'auto',
             });
+
+            if (clientGone) return;
 
             const now = new Date().toISOString();
             setActiveContext({

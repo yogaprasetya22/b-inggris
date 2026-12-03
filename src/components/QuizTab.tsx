@@ -44,6 +44,8 @@ interface QuizTabProps {
   aiQuestionText: string;
   aiSentenceText: string;
   aiLoading: boolean;
+  aiPending?: { text: string; mode: string; images: string[] } | null;
+  onCancelAi?: () => void;
   aiExamplesLoading: boolean;
   aiExampleAskTarget: string;
   aiExampleDrafts: Record<string, string>;
@@ -103,6 +105,8 @@ export function QuizTab({
   aiQuestionText,
   aiSentenceText,
   aiLoading,
+  aiPending,
+  onCancelAi,
   aiExamplesLoading,
   aiExampleAskTarget,
   aiExampleDrafts,
@@ -588,6 +592,8 @@ export function QuizTab({
         aiContextStyle={aiContextStyle}
         aiQuestionText={aiQuestionText}
         aiSentenceText={aiSentenceText}
+        aiPending={aiPending}
+        onCancelAi={onCancelAi}
         aiLoading={aiLoading}
         aiError={aiError}
         speechRate={speechRate}
