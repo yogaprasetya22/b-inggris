@@ -858,7 +858,8 @@ export function AiTutorPanel({
               className={cn(
                 'no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4',
                 // Layar penuh: satu baris yang bisa digeser, seperti saran di aplikasi chat
-                fullscreen ? 'sm:mx-0 sm:px-0' : 'sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0'
+                // Selalu satu baris yang bisa digeser (HP, desktop, dan layar penuh)
+                'sm:mx-0 sm:px-0'
               )}
             >
               {uiConfig.aiQuickChips.map((chip) => (
