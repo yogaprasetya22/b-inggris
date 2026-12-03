@@ -149,6 +149,9 @@ export function App() {
                 </div>
               ) : (
               <QuizTab
+                cheatSheet={
+                  <CheatSheetPanel lesson={store.currentLesson} speechRate={store.speechRate} lessons={store.LESSONS} />
+                }
                 aiGrading={store.aiGrading}
                 onRequestNewSet={store.requestNewSet}
                 nextLessonId={store.LESSONS[store.LESSONS.findIndex((l) => l.id === store.currentLesson.id) + 1]?.id ?? null}

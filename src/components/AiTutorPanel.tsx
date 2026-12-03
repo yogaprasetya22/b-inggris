@@ -363,6 +363,8 @@ interface AiTutorPanelProps {
   }) => void | Promise<void>;
   onUseVerbTemplate: (usage: string) => void;
   onDeleteTurn: (msg: AiThreadMessage, msgIdx: number) => void;
+  /** Contekan Cepat, ditampilkan di kanan saat layar penuh */
+  cheatSheet?: React.ReactNode;
 }
 
 export function AiTutorPanel({
@@ -389,6 +391,7 @@ export function AiTutorPanel({
   onSubmitAi,
   onUseVerbTemplate,
   onDeleteTurn,
+  cheatSheet,
 }: AiTutorPanelProps) {
   const streamRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -399,6 +402,8 @@ export function AiTutorPanel({
   // Desktop: chat punya kotak scroll sendiri → gulir ke pesan terbaru.
   // HP: chat ikut scroll halaman (satu scroll saja), jadi jangan menarik halaman.
   const [fullscreen, setFullscreen] = useState(false);
+  /** HP: di layar penuh, contekan ditampilkan bergantian dengan chat */
+  const [showCheatMobile, setShowCheatMobile] = useState(false);
 
   // Layar penuh: kunci scroll halaman di belakang, Esc untuk keluar
   useEffect(() => {
@@ -491,11 +496,26 @@ export function AiTutorPanel({
           <span className="text-xs text-muted-foreground">
             Pertemuan {lesson.id}, Soal {questionIndex + 1}
           </span>
+          {fullscreen && cheatSheet && (
+            <Button
+              type="button"
+              variant={showCheatMobile ? 'secondary' : 'ghost'}
+              size="sm"
+              className="h-7 px-2 text-xs lg:hidden"
+              onClick={() => setShowCheatMobile((v) => !v)}
+              aria-pressed={showCheatMobile}
+            >
+              {showCheatMobile ? 'Chat' : 'Contekan'}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            onClick={() => setFullscreen((f) => !f)}
+            onClick={() => {
+              setFullscreen((f) => !f);
+              setShowCheatMobile(false);
+            }}
             aria-label={fullscreen ? 'Keluar dari layar penuh' : 'Layar penuh'}
             title={fullscreen ? 'Keluar dari layar penuh (Esc)' : 'Layar penuh'}
           >
@@ -504,11 +524,13 @@ export function AiTutorPanel({
         </div>
       </div>
 
+      <div className={cn(fullscreen && 'flex min-h-0 flex-1')}>
       <CardContent
         className={cn(
           'flex flex-col gap-3.5 p-4',
           // Layar penuh: chat mengisi sisa tinggi, kolom tanya tetap di bawah
-          fullscreen && 'mx-auto min-h-0 w-full max-w-4xl flex-1'
+          fullscreen && 'mx-auto min-h-0 w-full max-w-4xl flex-1',
+          fullscreen && showCheatMobile && 'max-lg:hidden'
         )}
       >
         {thread.length === 0 && !aiLoading ? (
@@ -943,6 +965,23 @@ export function AiTutorPanel({
           </p>
         </div>
       </CardContent>
+      {fullscreen && cheatSheet && (
+        <aside
+          aria-label="Contekan Cepat"
+          className={cn(
+            'min-h-0 shrink-0 overflow-y-auto overscroll-contain border-l bg-muted/20 p-4',
+            // Desktop: selalu di kanan. HP: menggantikan chat saat tombol Contekan aktif
+            showCheatMobile ? 'w-full lg:w-80' : 'hidden w-80 lg:block'
+          )}
+        >
+          <div className="mb-3">
+            <div className="text-sm font-semibold">Contekan Cepat</div>
+            <div className="text-xs text-muted-foreground">Ketuk kata untuk tahu kapan &amp; kenapa dipakai</div>
+          </div>
+          {cheatSheet}
+        </aside>
+      )}
+      </div>
     </Card>
   );
 }

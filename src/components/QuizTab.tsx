@@ -76,6 +76,8 @@ interface QuizTabProps {
   onSetExampleDraft: (key: string, val: string) => void;
   onUseVerbTemplate: (usage: string) => void;
   onDeleteAiTurn: (msg: AiThreadMessage, msgIdx: number) => void;
+  /** Contekan Cepat untuk layar penuh Tutor Pribadi */
+  cheatSheet?: React.ReactNode;
 }
 
 export function QuizTab({
@@ -127,6 +129,7 @@ export function QuizTab({
   onSetExampleDraft,
   onUseVerbTemplate,
   onDeleteAiTurn,
+  cheatSheet,
 }: QuizTabProps) {
   const isLast = questionIndex === questions.length - 1;
   const hasNextLesson = nextLessonId != null;
@@ -574,6 +577,7 @@ export function QuizTab({
       </Card>
 
       <AiTutorPanel
+        cheatSheet={cheatSheet}
         lesson={lesson}
         question={question}
         questionIndex={questionIndex}
