@@ -585,7 +585,7 @@ export function AiTutorPanel({
               'overflow-x-hidden',
               fullscreen
                 ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
-                : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:overscroll-contain sm:rounded-xl sm:border sm:bg-background sm:p-5'
+                : 'sm:min-h-[340px] sm:max-h-[82vh] sm:overflow-y-auto sm:rounded-xl sm:border sm:bg-background sm:p-5'
             )}
           >
             <MessageGroup className={cn('gap-5', fullscreen && 'mx-auto w-full max-w-5xl px-4 py-6 sm:px-6')}>
