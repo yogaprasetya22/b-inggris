@@ -413,6 +413,9 @@ export function AiTutorPanel({
   const [fullscreen, setFullscreen] = useState(false);
   /** Layar penuh: tombol ↓ muncul kalau sudah scroll jauh dari pesan terbaru */
   const [showScrollDown, setShowScrollDown] = useState(false);
+  /** Layar penuh ala Gemini: chip & petunjuk hanya tampil saat berada di paling bawah chat */
+  const [atBottom, setAtBottom] = useState(true);
+  const compact = fullscreen && !atBottom;
   /** HP: di layar penuh, contekan ditampilkan bergantian dengan chat */
   const [showCheatMobile, setShowCheatMobile] = useState(false);
   /** Desktop: panel contekan di kanan bisa ditutup seperti panel samping aplikasi chat */
@@ -439,6 +442,7 @@ export function AiTutorPanel({
       el.scrollTop = el.scrollHeight;
     }
     setShowScrollDown(false);
+    setAtBottom(true);
   }, [thread.length, aiLoading, question.id, fullscreen]);
 
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -595,7 +599,9 @@ export function AiTutorPanel({
             onScroll={(e) => {
               if (!fullscreen) return;
               const el = e.currentTarget;
-              setShowScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+              const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+              setShowScrollDown(dist > 160);
+              setAtBottom(dist <= 24);
             }}
             className={cn(
               'overflow-x-hidden',
@@ -913,8 +919,8 @@ export function AiTutorPanel({
             fullscreen && 'mx-auto w-full max-w-5xl shrink-0 px-4 pt-2 pb-3 sm:px-6 sm:pb-4'
           )}
         >
-          {/* Chip: di HP satu baris yang bisa digeser, di layar lebar membungkus */}
-          {!isCheckMode ? (
+          {/* Chip: disembunyikan saat scroll ke atas di layar penuh, supaya isi chat terlihat jelas */}
+          {compact ? null : !isCheckMode ? (
             <div
               className={cn(
                 'no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4',
@@ -1070,9 +1076,11 @@ export function AiTutorPanel({
               </>
             }
           />
-          <p className="hidden text-xs text-muted-foreground sm:block">
-            Enter kirim · Shift+Enter baris baru · Ctrl+V tempel gambar
-          </p>
+          {!compact && (
+            <p className="hidden text-xs text-muted-foreground sm:block">
+              Enter kirim · Shift+Enter baris baru · Ctrl+V tempel gambar
+            </p>
+          )}
         </div>
       </CardContent>
       {fullscreen && cheatSheet && (
