@@ -14,6 +14,7 @@ import {
   prewarmModel,
   tutorModelContext,
   checkPracticeAnswer,
+  explainWord,
   isFollowUpRequest,
   findLessonAndQuestion,
   prewarmAntigravityWorker,
@@ -89,7 +90,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -240,6 +241,17 @@ function installApi(middlewares: Middlewares) {
             sendJson(res, 200, { ok: true, source, curriculum: getStudentCurriculum(studentId) });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/word-explain' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const explanation = await explainWord(String(incoming.term || ''), String(incoming.lessonTitle || ''));
+            sendJson(res, 200, { ok: true, explanation });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal menjelaskan' });
           }
           return;
         }

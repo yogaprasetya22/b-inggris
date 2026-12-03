@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findLessonAndQuestionFromDb as findLessonAndQuestion, getHandbookFromDb, logAiCall } from './db.ts';
+import { findLessonAndQuestionFromDb as findLessonAndQuestion, getDb, getHandbookFromDb, logAiCall } from './db.ts';
 
 /** Naikkan setiap kali isi prompt berubah, supaya log & eval bisa membandingkan versi */
 export const PROMPT_VERSION = '2026-12-02.memory-grounding';
@@ -1638,4 +1638,113 @@ export async function checkPracticeAnswer({
     explanation: String(data.explanation || result.rawResponse || ''),
     tip: String(data.tip || ''),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Penjelasan kata untuk Contekan Cepat: Buku Saku dulu, AI kalau belum ada (lalu disimpan)
+// ---------------------------------------------------------------------------
+
+export interface WordExplanation {
+  term: string;
+  meaning: string;
+  /** verb = kata kerja; selain itu kata sifat/benda/penghubung/dst */
+  wordType: 'verb' | 'non-verb';
+  wordTypeLabel: string;
+  usage: string;
+  conditions: string[];
+  examples: Array<{ en: string; id: string }>;
+  trap?: string;
+  source: 'handbook' | 'ai';
+}
+
+const normTerm = (t: string) => String(t || '').toLowerCase().replace(/[.,!?;:"()]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function fromHandbook(term: string): WordExplanation | null {
+  let entries: HandbookEntry[];
+  try {
+    entries = getHandbookFromDb();
+  } catch {
+    return null;
+  }
+  const key = normTerm(term);
+  const e = entries.find((x) => [x.keyword, ...(x.aliases || [])].some((k) => normTerm(k) === key));
+  if (!e) return null;
+  const isVerb = e.partOfSpeech === 'verb' || /kata kerja/i.test(e.category);
+  return {
+    term: e.keyword,
+    meaning: e.meaningId,
+    wordType: isVerb ? 'verb' : 'non-verb',
+    wordTypeLabel: isVerb ? 'Kata kerja' : e.category,
+    usage: e.simpleExplain,
+    conditions: [`Pola: ${e.quickFormula}`],
+    examples: (e.examples || []).slice(0, 3).map((x) => ({ en: x.en, id: x.id })),
+    trap: e.trapNote || undefined,
+    source: 'handbook',
+  };
+}
+
+function wordCacheGet(term: string): WordExplanation | null {
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS word_explanations (
+    term TEXT PRIMARY KEY, explanation_json TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  const row = db.prepare('SELECT explanation_json FROM word_explanations WHERE term = ?').get(normTerm(term)) as
+    | { explanation_json: string }
+    | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.explanation_json);
+  } catch {
+    return null;
+  }
+}
+
+export async function explainWord(term: string, lessonTitle = ''): Promise<WordExplanation> {
+  const clean = String(term || '').trim().slice(0, 80);
+  if (!clean) throw new Error('Tulis kata atau frasa yang ingin dicari.');
+  // Penjelasan selalu dari AI; Buku Saku hanya jadi referensi supaya konsisten dengan materi aplikasi
+  const hb = fromHandbook(clean);
+  const cached = wordCacheGet(clean);
+  if (cached) return cached;
+
+  const prompt = [
+    'Kamu guru bahasa Inggris untuk programmer pemula Indonesia. JANGAN memanggil tool. Balas HANYA satu objek JSON valid.',
+    lessonTitle ? `Siswa sedang belajar: ${lessonTitle}` : '',
+    `Jelaskan kata/frasa bahasa Inggris: "${clean}"`,
+    hb ? `Referensi Buku Saku aplikasi (jangan bertentangan): ${hb.term} = ${hb.meaning}. ${hb.usage} ${hb.conditions.join(' ')}` : '',
+    'Kalau yang ditulis bukan bahasa Inggris (mis. kata Indonesia), jelaskan padanan bahasa Inggris yang paling umum.',
+    'Kalau bukan tentang bahasa Inggris sama sekali, isi meaning dengan "Bukan kata bahasa Inggris" dan field lain kosong.',
+    'Format:',
+    '{"term":"kata Inggris","meaning":"arti Indonesia singkat","wordType":"verb atau non-verb","wordTypeLabel":"Kata kerja / Kata sifat / Kata benda / Kata penghubung / Kata depan / Kata ganti / Frasa",' +
+      '"usage":"1-2 kalimat: KAPAN dan KENAPA kata ini dipakai","conditions":["2-4 kondisi/situasi pemakaian, tiap poin singkat"],' +
+      '"examples":[{"en":"kalimat contoh","id":"arti"}],"trap":"1 kesalahan umum pemula, boleh kosong"}',
+    'examples berisi 2-3 kalimat pendek dari situasi kerja programmer atau sehari-hari.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 45000, tutorModelContext.getStore(), undefined, 'word-explain');
+  const d = extractJsonObject(result.rawResponse) || {};
+  const explanation: WordExplanation = {
+    term: String(d.term || clean).trim(),
+    meaning: String(d.meaning || '').trim(),
+    wordType: d.wordType === 'verb' ? 'verb' : 'non-verb',
+    wordTypeLabel: String(d.wordTypeLabel || (d.wordType === 'verb' ? 'Kata kerja' : 'Bukan kata kerja')).trim(),
+    usage: String(d.usage || '').trim(),
+    conditions: Array.isArray(d.conditions) ? d.conditions.map((c: unknown) => String(c).trim()).filter(Boolean).slice(0, 5) : [],
+    examples: Array.isArray(d.examples)
+      ? d.examples
+          .filter((x: any) => x && x.en)
+          .slice(0, 3)
+          .map((x: any) => ({ en: String(x.en).trim(), id: String(x.id || '').trim() }))
+      : [],
+    trap: String(d.trap || '').trim() || undefined,
+    source: 'ai',
+  };
+  if (!explanation.meaning) throw new Error('AI tidak bisa menjelaskan kata ini, coba tulis ulang.');
+  if (explanation.usage) {
+    getDb()
+      .prepare('INSERT OR REPLACE INTO word_explanations (term, explanation_json, created_at) VALUES (?, ?, ?)')
+      .run(normTerm(clean), JSON.stringify(explanation), new Date().toISOString());
+  }
+  return explanation;
 }

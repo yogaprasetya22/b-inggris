@@ -233,10 +233,10 @@ export function App() {
             <Card className="p-0">
               <div className="border-b px-4 py-3">
                 <h2 className="text-sm font-semibold">Contekan Cepat</h2>
-                <p className="text-xs text-muted-foreground">Klik Dengar untuk meniru pelafalan.</p>
+                <p className="text-xs text-muted-foreground">Ketuk kata untuk tahu kapan &amp; kenapa dipakai</p>
               </div>
               <ScrollArea className="h-[calc(100vh-155px)] px-4 py-3">
-                <CheatSheetPanel lesson={store.currentLesson} speechRate={store.speechRate} />
+                <CheatSheetPanel lesson={store.currentLesson} speechRate={store.speechRate} lessons={store.LESSONS} />
               </ScrollArea>
             </Card>
           </aside>
@@ -267,10 +267,10 @@ export function App() {
         <SheetContent side="right" className="w-[320px] p-0">
           <SheetHeader className="border-b px-4 py-3">
             <SheetTitle>Contekan Cepat</SheetTitle>
-            <SheetDescription>Klik Dengar untuk meniru pelafalan.</SheetDescription>
+            <SheetDescription>Ketuk kata untuk tahu kapan &amp; kenapa dipakai</SheetDescription>
           </SheetHeader>
           <ScrollArea className="h-[calc(100vh-88px)] px-4 py-3">
-            <CheatSheetPanel lesson={store.currentLesson} speechRate={store.speechRate} />
+            <CheatSheetPanel lesson={store.currentLesson} speechRate={store.speechRate} lessons={store.LESSONS} />
           </ScrollArea>
         </SheetContent>
       </Sheet>
