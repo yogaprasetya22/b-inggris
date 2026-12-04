@@ -316,3 +316,15 @@ test('grounding: entri Buku Saku yang relevan diambil untuk pertanyaan siswa', a
   assert.ok(keys.includes('is') && keys.includes('are'), keys.join(', '));
   assert.ok(keys.length <= 3);
 });
+
+test('gambar di pesan tutor ikut kembali setelah diproses', () => {
+  const sid = learning.resolveStudent(null, { allowCreate: true }).studentId;
+  const q = learning.getStudentCurriculum(sid)[0].questions[0];
+  const img = 'data:image/jpeg;base64,/9j/AAAA';
+  const thread = db.appendAiThread(q.id, [
+    { role: 'user', mode: 'qa', text: 'ini gambar apa?', images: [img], createdAt: new Date().toISOString() },
+    { role: 'ai', mode: 'qa', text: 'ok', createdAt: new Date().toISOString() },
+  ]);
+  assert.deepEqual(thread.find((m) => m.role === 'user')?.images, [img]);
+  assert.deepEqual(db.getAiThread(q.id).find((m) => m.role === 'user')?.images, [img]);
+});

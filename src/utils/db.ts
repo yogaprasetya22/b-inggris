@@ -1139,7 +1139,7 @@ export function getAiThread(questionId: string, limit = 24): AiThreadMessage[] {
   const rows = (
     db
       .prepare(
-        `SELECT id, role, mode, text, sentence, example_en, example_id, examples_json, evaluation_json, response_format, meta_json, created_at
+        `SELECT id, role, mode, text, sentence, example_en, example_id, examples_json, evaluation_json, response_format, meta_json, created_at, images_json
          FROM ai_threads
          WHERE question_id = ?
          ORDER BY id DESC
