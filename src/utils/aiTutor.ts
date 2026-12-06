@@ -1748,3 +1748,107 @@ export async function explainWord(term: string, lessonTitle = ''): Promise<WordE
   }
   return explanation;
 }
+
+// ---------------------------------------------------------------------------
+// Penjelasan detail per rumus di tab Materi (AI, disimpan sekali untuk semua siswa)
+// ---------------------------------------------------------------------------
+
+export interface FormulaExplanation {
+  summary: string;
+  steps: string[];
+  blocks: Array<{ part: string; meaning: string }>;
+  whenToUse: string[];
+  whenNotToUse: string[];
+  mistakes: Array<{ wrong: string; right: string; why: string }>;
+  examples: Array<{ context: string; en: string; id: string }>;
+  tip: string;
+}
+
+interface FormulaInput {
+  label: string;
+  blocks: Array<{ text: string; type?: string }>;
+  examples: Array<{ en: string; id: string }>;
+}
+
+function formulaKey(lessonId: number, f: FormulaInput): string {
+  return `${lessonId}::${f.label}::${f.blocks.map((b) => b.text).join('+')}`.toLowerCase();
+}
+
+export async function explainFormula(
+  lesson: { id: number; title: string; goldenRule: string },
+  formula: FormulaInput
+): Promise<FormulaExplanation> {
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS formula_explanations (
+    key TEXT PRIMARY KEY, explanation_json TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  const key = formulaKey(lesson.id, formula);
+  const row = db.prepare('SELECT explanation_json FROM formula_explanations WHERE key = ?').get(key) as
+    | { explanation_json: string }
+    | undefined;
+  if (row) {
+    try {
+      return JSON.parse(row.explanation_json);
+    } catch {
+      // rusak → buat ulang
+    }
+  }
+
+  const prompt = [
+    'Kamu guru bahasa Inggris yang sabar untuk programmer pemula Indonesia. JANGAN memanggil tool. Balas HANYA satu objek JSON valid.',
+    `Pertemuan: ${lesson.title}`,
+    `Aturan inti pertemuan: ${lesson.goldenRule}`,
+    `Rumus: ${formula.label}`,
+    `Susunan: ${formula.blocks.map((b) => b.text).join(' + ')}`,
+    `Contoh dari materi: ${formula.examples.map((e) => `${e.en} (${e.id})`).join(' | ')}`,
+    '',
+    'Buat penjelasan DETAIL tapi mudah dipahami pemula, dalam bahasa Indonesia:',
+    '{"summary":"2-3 kalimat inti rumus ini dan kenapa penting",',
+    '"steps":["3-5 langkah cara menyusun kalimat dengan rumus ini, urut"],',
+    '"blocks":[{"part":"teks balok persis seperti di susunan","meaning":"fungsi balok ini + contoh isinya"}],',
+    '"whenToUse":["3-4 situasi nyata (kerja programmer & sehari-hari) kapan rumus ini dipakai"],',
+    '"whenNotToUse":["2-3 situasi yang mirip tapi BUKAN pakai rumus ini, sebut rumus yang benar"],',
+    '"mistakes":[{"wrong":"kalimat salah yang sering ditulis pemula","right":"kalimat benar","why":"1 kalimat alasan"}],',
+    '"examples":[{"context":"situasi singkat","en":"kalimat baru","id":"arti"}],',
+    '"tip":"1 kalimat cara cepat mengingat"}',
+    'mistakes 3 item, examples 4 item yang BERBEDA dari contoh materi.',
+  ].join('\n');
+
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 60000, tutorModelContext.getStore(), undefined, 'formula-explain');
+  const d = extractJsonObject(result.rawResponse) || {};
+  const strs = (v: unknown, n: number) =>
+    Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, n) : [];
+  const explanation: FormulaExplanation = {
+    summary: String(d.summary || '').trim(),
+    steps: strs(d.steps, 6),
+    blocks: Array.isArray(d.blocks)
+      ? d.blocks
+          .filter((b: any) => b && b.part && b.meaning)
+          .slice(0, 8)
+          .map((b: any) => ({ part: String(b.part).trim(), meaning: String(b.meaning).trim() }))
+      : [],
+    whenToUse: strs(d.whenToUse, 5),
+    whenNotToUse: strs(d.whenNotToUse, 4),
+    mistakes: Array.isArray(d.mistakes)
+      ? d.mistakes
+          .filter((m: any) => m && m.wrong && m.right)
+          .slice(0, 4)
+          .map((m: any) => ({ wrong: String(m.wrong).trim(), right: String(m.right).trim(), why: String(m.why || '').trim() }))
+      : [],
+    examples: Array.isArray(d.examples)
+      ? d.examples
+          .filter((x: any) => x && x.en)
+          .slice(0, 5)
+          .map((x: any) => ({ context: String(x.context || '').trim(), en: String(x.en).trim(), id: String(x.id || '').trim() }))
+      : [],
+    tip: String(d.tip || '').trim(),
+  };
+  if (!explanation.summary || explanation.steps.length === 0) {
+    throw new Error('AI belum berhasil membuat penjelasan, coba lagi.');
+  }
+  db.prepare('INSERT OR REPLACE INTO formula_explanations (key, explanation_json, created_at) VALUES (?, ?, ?)').run(
+    key,
+    JSON.stringify(explanation),
+    new Date().toISOString()
+  );
+  return explanation;
+}
