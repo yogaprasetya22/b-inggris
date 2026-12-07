@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Composer } from '@/components/ui/composer';
 import { SpeakButton } from '@/components/SpeakButton';
+import { WrongAnswerExplain } from '@/components/WrongAnswerExplain';
 import { cn } from '@/lib/utils';
 import type {
   GradeResult,
@@ -53,6 +54,7 @@ interface QuizFeedbackProps {
   onAskAboutExample: (item: RealCaseExample) => void;
   /** Teruskan pertanyaan lanjutan tentang jawaban ini ke Tutor Pribadi */
   onAskTutor?: (text: string) => void;
+  lessonId: number;
 }
 
 function FollowUpToTutor({ disabled, onAsk }: { disabled: boolean; onAsk: (text: string) => void }) {
@@ -99,6 +101,7 @@ export function QuizFeedback({
   onGenerateMoreExamples,
   onAskAboutExample,
   onAskTutor,
+  lessonId,
 }: QuizFeedbackProps) {
   if (!feedback) return null;
 
@@ -178,6 +181,18 @@ export function QuizFeedback({
             </code>
           </div>
         )}
+
+        {!feedback.passed &&
+          question.type !== 'challenge' &&
+          (question.acceptedAnswers?.length ?? 0) > 0 &&
+          (lessonProgress?.answers?.[question.id]?.userAnswer || currentUserAnswer) && (
+            <WrongAnswerExplain
+              lessonId={lessonId}
+              questionId={question.id}
+              userAnswer={lessonProgress?.answers?.[question.id]?.userAnswer || currentUserAnswer}
+              speechRate={speechRate}
+            />
+          )}
 
         {(feedback.deep || renderedCases.length > 0) && (
           <div className="flex flex-col gap-4 pt-1">

@@ -1722,7 +1722,7 @@ export async function explainWord(term: string, lessonTitle = ''): Promise<WordE
     .filter(Boolean)
     .join('\n');
 
-  const result = await runWithModelFallback((m) => getWorker(m), prompt, 45000, tutorModelContext.getStore(), undefined, 'word-explain');
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'word-explain');
   const d = extractJsonObject(result.rawResponse) || {};
   const explanation: WordExplanation = {
     term: String(d.term || clean).trim(),
@@ -1813,7 +1813,7 @@ export async function explainFormula(
     'mistakes 3 item, examples 4 item yang BERBEDA dari contoh materi.',
   ].join('\n');
 
-  const result = await runWithModelFallback((m) => getWorker(m), prompt, 60000, tutorModelContext.getStore(), undefined, 'formula-explain');
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'formula-explain');
   const d = extractJsonObject(result.rawResponse) || {};
   const strs = (v: unknown, n: number) =>
     Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, n) : [];
@@ -1846,6 +1846,89 @@ export async function explainFormula(
     throw new Error('AI belum berhasil membuat penjelasan, coba lagi.');
   }
   db.prepare('INSERT OR REPLACE INTO formula_explanations (key, explanation_json, created_at) VALUES (?, ?, ?)').run(
+    key,
+    JSON.stringify(explanation),
+    new Date().toISOString()
+  );
+  return explanation;
+}
+
+// ---------------------------------------------------------------------------
+// Jawaban salah: bandingkan jawaban siswa vs jawaban benar, masing-masing "dipakai kapan"
+// ---------------------------------------------------------------------------
+
+export interface WrongAnswerExplanation {
+  whyWrong: string;
+  yourAnswer: { text: string; usage: string; examples: Array<{ en: string; id: string }> };
+  correctAnswer: { text: string; usage: string; examples: Array<{ en: string; id: string }> };
+  fixedSentence: string;
+  tip: string;
+}
+
+export async function explainWrongAnswer(lessonId: number, questionId: string, userAnswer: string): Promise<WrongAnswerExplanation> {
+  const found = findLessonAndQuestion({ lessonId, questionId });
+  if (!found) throw new Error('Soal tidak ditemukan.');
+  const { lesson, question } = found;
+  const correct = question.acceptedAnswers?.[0];
+  const answer = String(userAnswer || '').trim().slice(0, 300);
+  if (!correct || !answer) throw new Error('Tidak ada pembanding untuk soal ini.');
+
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS wrong_explanations (
+    key TEXT PRIMARY KEY, explanation_json TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  const key = `${questionId}::${normTerm(answer)}`;
+  const row = db.prepare('SELECT explanation_json FROM wrong_explanations WHERE key = ?').get(key) as
+    | { explanation_json: string }
+    | undefined;
+  if (row) {
+    try {
+      return JSON.parse(row.explanation_json);
+    } catch {
+      // buat ulang
+    }
+  }
+
+  const prompt = [
+    'Kamu guru bahasa Inggris yang sabar untuk programmer pemula Indonesia. JANGAN memanggil tool. Balas HANYA satu objek JSON valid.',
+    `Pertemuan: ${lesson.title}. Aturan inti: ${lesson.goldenRule}`,
+    `Soal: ${question.prompt}`,
+    question.template ? `Template: ${question.template}` : '',
+    question.options ? `Pilihan: ${question.options.join(', ')}` : '',
+    `Jawaban benar: "${correct}"`,
+    `Jawaban siswa (SALAH): "${answer}"`,
+    '',
+    'Tugas: bantu siswa cepat paham dengan MEMBANDINGKAN jawabannya dengan jawaban benar.',
+    '- whyWrong: 1-2 kalimat kenapa jawaban siswa tidak cocok DI SOAL INI.',
+    '- yourAnswer: bagian/kata yang dipakai siswa (mis. "to"). usage = KAPAN kata/pola itu sebenarnya BENAR dipakai (1-2 kalimat), examples = 2 kalimat contoh yang BENAR memakai kata/pola itu.',
+    '- correctAnswer: bagian/kata yang benar (mis. "for"). usage = kapan dipakai dan kenapa cocok di soal ini, examples = 2 kalimat contoh lain.',
+    '- Kalau jawaban siswa bukan kata yang sah sama sekali (salah ketik/acak), isi yourAnswer.usage dengan penjelasan singkat kenapa bukan pilihan yang benar dan examples [].',
+    '- fixedSentence: kalimat utuh yang benar. tip: 1 kalimat cara membedakan keduanya.',
+    'Format: {"whyWrong":"...","yourAnswer":{"text":"to","usage":"...","examples":[{"en":"...","id":"..."}]},"correctAnswer":{"text":"for","usage":"...","examples":[{"en":"...","id":"..."}]},"fixedSentence":"...","tip":"..."}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'wrong-explain');
+  const d = extractJsonObject(result.rawResponse) || {};
+  const side = (v: any, fallback: string) => ({
+    text: String(v?.text || fallback).trim(),
+    usage: String(v?.usage || '').trim(),
+    examples: Array.isArray(v?.examples)
+      ? v.examples
+          .filter((x: any) => x && x.en)
+          .slice(0, 3)
+          .map((x: any) => ({ en: String(x.en).trim(), id: String(x.id || '').trim() }))
+      : [],
+  });
+  const explanation: WrongAnswerExplanation = {
+    whyWrong: String(d.whyWrong || '').trim(),
+    yourAnswer: side(d.yourAnswer, answer),
+    correctAnswer: side(d.correctAnswer, correct),
+    fixedSentence: String(d.fixedSentence || '').trim(),
+    tip: String(d.tip || '').trim(),
+  };
+  if (!explanation.whyWrong) throw new Error('AI belum berhasil menjelaskan, coba lagi.');
+  db.prepare('INSERT OR REPLACE INTO wrong_explanations (key, explanation_json, created_at) VALUES (?, ?, ?)').run(
     key,
     JSON.stringify(explanation),
     new Date().toISOString()

@@ -558,6 +558,7 @@ export function QuizTab({
           )}
 
           <QuizFeedback
+            lessonId={lesson.id}
             question={question}
             lessonProgress={lessonProgress}
             feedback={lastFeedback}

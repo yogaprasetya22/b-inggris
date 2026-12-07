@@ -15,6 +15,7 @@ import {
   tutorModelContext,
   checkPracticeAnswer,
   explainFormula,
+  explainWrongAnswer,
   explainWord,
   isFollowUpRequest,
   findLessonAndQuestion,
@@ -91,7 +92,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -242,6 +243,21 @@ function installApi(middlewares: Middlewares) {
             sendJson(res, 200, { ok: true, source, curriculum: getStudentCurriculum(studentId) });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/wrong-explain' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const explanation = await explainWrongAnswer(
+              Number(incoming.lessonId),
+              String(incoming.questionId || ''),
+              String(incoming.userAnswer || '')
+            );
+            sendJson(res, 200, { ok: true, explanation });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal menjelaskan' });
           }
           return;
         }
