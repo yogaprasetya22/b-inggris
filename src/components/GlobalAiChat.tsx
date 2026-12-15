@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Maximize2, Minimize2, MessageCircleQuestion, Plus, X } from 'lucide-react';
+import { Check, Copy, History, Maximize2, Minimize2, MessageCircleQuestion, Plus, Trash2, X } from 'lucide-react';
 import { Composer } from '@/components/ui/composer';
 import { SpeakButton } from '@/components/SpeakButton';
 import { cn } from '@/lib/utils';
-import { renderMarkdownToHtml } from '@/utils/dom.ts';
+import { TypingMarkdown } from '@/components/TypingMarkdown';
 
 interface ChatMessage {
   id: string;
@@ -11,9 +11,19 @@ interface ChatMessage {
   text: string;
   examples?: Array<{ en: string; id: string; note?: string }>;
   error?: boolean;
+  /** Jawaban baru: tampil seperti sedang diketik */
+  animate?: boolean;
 }
 
-const STORAGE_KEY = 'dev-english-global-chat-v1';
+interface Conversation {
+  id: number;
+  title: string;
+  updatedAt: string;
+  count: number;
+}
+
+const ACTIVE_KEY = 'dev-english-global-chat-active';
+const LIST_KEY = 'dev-english-global-chat-list';
 const FULL_KEY = 'dev-english-global-chat-full';
 
 const SUGGESTIONS = [
@@ -23,12 +33,12 @@ const SUGGESTIONS = [
   'Cara bilang "fitur ini belum jalan" yang natural',
 ];
 
-function loadMessages(): ChatMessage[] {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  } catch {
-    return [];
-  }
+function timeLabel(iso: string) {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (days < 1) return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  if (days < 7) return `${days} hari lalu`;
+  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 }
 
 /**
@@ -38,7 +48,11 @@ function loadMessages(): ChatMessage[] {
 export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string; speechRate: number }) {
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(() => localStorage.getItem(FULL_KEY) === '1');
-  const [messages, setMessages] = useState<ChatMessage[]>(loadMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(() => Number(localStorage.getItem(ACTIVE_KEY)) || null);
+  const [showList, setShowList] = useState(() => localStorage.getItem(LIST_KEY) !== '0' && window.innerWidth >= 900);
+  const [typingId, setTypingId] = useState('');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState('');
@@ -47,8 +61,62 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-60)));
-  }, [messages]);
+    if (activeId) localStorage.setItem(ACTIVE_KEY, String(activeId));
+    else localStorage.removeItem(ACTIVE_KEY);
+  }, [activeId]);
+
+  useEffect(() => {
+    localStorage.setItem(LIST_KEY, showList ? '1' : '0');
+  }, [showList]);
+
+  const loadList = useCallback(async () => {
+    try {
+      const data = await (await fetch('/api/chats')).json();
+      if (data.ok) setConversations(data.conversations);
+    } catch {
+      // server mati: biarkan daftar lama
+    }
+  }, []);
+
+  const openConversation = useCallback(async (id: number | null) => {
+    abortRef.current?.abort();
+    setActiveId(id);
+    setTypingId('');
+    if (window.innerWidth < 900) setShowList(false);
+    if (!id) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/chats/${id}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error();
+      setMessages(data.messages);
+    } catch {
+      setActiveId(null);
+      setMessages([]);
+    }
+  }, []);
+
+  // Saat modal dibuka: muat daftar + percakapan terakhir
+  useEffect(() => {
+    if (!open) return;
+    void loadList();
+    if (activeId && messages.length === 0) void openConversation(activeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  async function removeConversation(id: number) {
+    await fetch(`/api/chats/${id}`, { method: 'DELETE' }).catch(() => {});
+    setConversations((c) => c.filter((x) => x.id !== id));
+    if (id === activeId) void openConversation(null);
+  }
+
+  /** Ikuti teks yang sedang diketik, kecuali siswa sedang menggulir ke atas */
+  const followTyping = useCallback(() => {
+    const el = listRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(FULL_KEY, full ? '1' : '0');
@@ -92,7 +160,6 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
     async (text?: string) => {
       const question = (text ?? input).trim();
       if (!question || loading) return;
-      const history = messages.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
       const userMsg: ChatMessage = { id: `u${Date.now()}`, role: 'user', text: question };
       setMessages((m) => [...m, userMsg]);
       setInput('');
@@ -103,15 +170,19 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
         const res = await fetch('/api/global-chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question, history, lessonTitle }),
+          body: JSON.stringify({ question, conversationId: activeId, lessonTitle }),
           signal: controller.signal,
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'AI gagal menjawab');
+        const answerId = data.answerId || `a${Date.now()}`;
         setMessages((m) => [
           ...m,
-          { id: `a${Date.now()}`, role: 'assistant', text: data.reply, examples: data.examples || [] },
+          { id: answerId, role: 'assistant', text: data.reply, examples: data.examples || [], animate: true },
         ]);
+        setTypingId(answerId);
+        if (data.conversationId && data.conversationId !== activeId) setActiveId(data.conversationId);
+        void loadList();
       } catch (err) {
         if ((err as Error).name === 'AbortError') {
           setMessages((m) => [...m, { id: `e${Date.now()}`, role: 'assistant', text: 'Dibatalkan.', error: true }]);
@@ -126,7 +197,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
         abortRef.current = null;
       }
     },
-    [input, loading, messages, lessonTitle]
+    [input, loading, activeId, lessonTitle, loadList]
   );
 
   async function copy(msg: ChatMessage) {
@@ -173,6 +244,18 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
           >
             {/* Header */}
             <div className="flex items-center gap-2 border-b px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowList((v) => !v)}
+                className={cn(
+                  'flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
+                  showList && 'bg-muted text-foreground'
+                )}
+                title="Riwayat percakapan"
+                aria-label="Riwayat percakapan"
+              >
+                <History className="size-4" />
+              </button>
               <MessageCircleQuestion className="size-5 text-primary" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold">Tanya AI</div>
@@ -182,7 +265,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
               </div>
               <button
                 type="button"
-                onClick={() => setMessages([])}
+                onClick={() => openConversation(null)}
                 disabled={loading || messages.length === 0}
                 className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                 title="Chat baru"
@@ -210,6 +293,54 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
               </button>
             </div>
 
+            <div className="relative flex min-h-0 flex-1">
+            {showList && (
+              <aside className="absolute inset-y-0 left-0 z-10 flex w-72 max-w-[85%] flex-col border-r bg-card shadow-lg min-[900px]:static min-[900px]:w-64 min-[900px]:shadow-none">
+                <div className="flex items-center justify-between px-3 pt-3 pb-2">
+                  <span className="text-xs font-medium text-muted-foreground">Riwayat</span>
+                  <button
+                    type="button"
+                    onClick={() => openConversation(null)}
+                    className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Plus className="size-3.5" /> Baru
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+                  {conversations.length === 0 && (
+                    <p className="px-2 py-2 text-xs text-muted-foreground">Belum ada percakapan</p>
+                  )}
+                  {conversations.map((c) => (
+                    <div
+                      key={c.id}
+                      className={cn(
+                        'group flex items-center gap-1 rounded-lg pr-1',
+                        c.id === activeId ? 'bg-muted' : 'hover:bg-muted/60'
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openConversation(c.id)}
+                        className="min-w-0 flex-1 px-2 py-2 text-left"
+                      >
+                        <div className="truncate text-sm">{c.title}</div>
+                        <div className="text-[11px] text-muted-foreground">{timeLabel(c.updatedAt)}</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeConversation(c.id)}
+                        className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-background hover:text-destructive focus-visible:opacity-100 max-[899px]:opacity-60"
+                        title="Hapus percakapan"
+                        aria-label={`Hapus ${c.title}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            )}
+            <div className="flex min-w-0 flex-1 flex-col">
             {/* Pesan */}
             <div ref={listRef} className="flex-1 overflow-y-auto overscroll-contain">
               <div className={cn('mx-auto flex w-full flex-col gap-5 px-4 py-5', full ? 'max-w-4xl' : 'max-w-3xl')}>
@@ -244,15 +375,19 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
                     </div>
                   ) : (
                     <div key={msg.id} className="group flex flex-col gap-3">
-                      <div
-                        className={cn(
-                          'md-content text-sm leading-relaxed sm:text-[15px]',
-                          msg.error && 'text-destructive'
-                        )}
-                        dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(msg.text) }}
+                      <TypingMarkdown
+                        text={msg.text}
+                        animate={Boolean(msg.animate)}
+                        className={cn('text-sm leading-relaxed sm:text-[15px]', msg.error && 'text-destructive')}
+                        onProgress={followTyping}
+                        onDone={() => {
+                          setTypingId((t) => (t === msg.id ? '' : t));
+                          setMessages((all) => all.map((m) => (m.id === msg.id ? { ...m, animate: false } : m)));
+                          requestAnimationFrame(followTyping);
+                        }}
                       />
-                      {msg.examples && msg.examples.length > 0 && (
-                        <div className="flex flex-col gap-2">
+                      {typingId !== msg.id && msg.examples && msg.examples.length > 0 && (
+                        <div className="flex animate-in flex-col gap-2 duration-500 fade-in slide-in-from-bottom-1">
                           {msg.examples.map((ex) => (
                             <div
                               key={ex.en}
@@ -268,8 +403,8 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
                           ))}
                         </div>
                       )}
-                      {!msg.error && (
-                        <div>
+                      {!msg.error && typingId !== msg.id && (
+                        <div className="animate-in duration-300 fade-in">
                           <button
                             type="button"
                             onClick={() => copy(msg)}
@@ -312,6 +447,8 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
                   onKeyDown={(e) => e.stopPropagation()}
                 />
               </div>
+            </div>
+            </div>
             </div>
           </div>
         </div>

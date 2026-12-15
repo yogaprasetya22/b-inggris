@@ -35,6 +35,7 @@ export function renderMarkdownToHtml(raw: unknown): string {
   const htmlParts: string[] = [];
   let listType: 'ul' | 'ol' | null = null;
   let listItems: string[] = [];
+  let listStart = 1;
   let paraLines: string[] = [];
 
   const flushPara = () => {
@@ -46,7 +47,7 @@ export function renderMarkdownToHtml(raw: unknown): string {
   const flushList = () => {
     if (!listType || listItems.length === 0) return;
     htmlParts.push(
-      `<${listType}>${listItems.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</${listType}>`
+      `<${listType}${listType === 'ol' && listStart > 1 ? ` start="${listStart}"` : ''}>${listItems.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</${listType}>`
     );
     listType = null;
     listItems = [];
@@ -61,7 +62,7 @@ export function renderMarkdownToHtml(raw: unknown): string {
     }
 
     const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
-    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    const olMatch = trimmed.match(/^(\d+)\.\s+(.+)$/);
     const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
 
     if (ulMatch) {
@@ -72,8 +73,10 @@ export function renderMarkdownToHtml(raw: unknown): string {
     } else if (olMatch) {
       flushPara();
       if (listType && listType !== 'ol') flushList();
+      // Nomor ditulis AI dipertahankan, walau dipisah paragraf ("2." tetap 2, bukan 1)
+      if (listType !== 'ol') listStart = Number(olMatch[1]) || 1;
       listType = 'ol';
-      listItems.push(olMatch[1]);
+      listItems.push(olMatch[2]);
     } else if (headingMatch) {
       flushPara();
       flushList();

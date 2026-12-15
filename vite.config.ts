@@ -54,6 +54,14 @@ import {
   syncPopularInternetBatch,
 } from './src/utils/internetHandbook.ts';
 import { getQuestionDeepExplanation } from './src/utils/explanations.ts';
+import {
+  appendMessage,
+  deleteConversation,
+  ensureConversation,
+  getConversation,
+  historyForAi,
+  listConversations,
+} from './src/utils/chatHistory.ts';
 import { getReviewState, recordReview, similarPractice } from './src/utils/review.ts';
 import { authConfig, getAccountForStudent, loginWithSupabase } from './src/utils/auth.ts';
 
@@ -503,15 +511,40 @@ function installApi(middlewares: Middlewares) {
           return;
         }
 
+        if (urlPath === '/api/chats' && req.method === 'GET') {
+          sendJson(res, 200, { ok: true, conversations: listConversations(currentStudent()) });
+          return;
+        }
+
+        const chatMatch = (urlPath || "").match(/^\/api\/chats\/(\d+)$/);
+        if (chatMatch && req.method === 'GET') {
+          const messages = getConversation(currentStudent(), Number(chatMatch[1]));
+          if (!messages) sendJson(res, 404, { ok: false, error: 'Percakapan tidak ditemukan' });
+          else sendJson(res, 200, { ok: true, messages });
+          return;
+        }
+        if (chatMatch && req.method === 'DELETE') {
+          sendJson(res, 200, { ok: deleteConversation(currentStudent(), Number(chatMatch[1])) });
+          return;
+        }
+
         if (urlPath === '/api/global-chat' && req.method === 'POST') {
+          let clientGone = false;
+          res.on('close', () => {
+            if (!res.writableEnded) clientGone = true;
+          });
           try {
             const incoming = await readJsonBody(req);
-            const answer = await askGlobalChat({
-              question: String(incoming.question || ''),
-              history: Array.isArray(incoming.history) ? incoming.history : [],
-              lessonTitle: String(incoming.lessonTitle || ''),
-            });
-            sendJson(res, 200, { ok: true, ...answer });
+            const studentId = currentStudent();
+            const question = String(incoming.question || '').trim();
+            const conversationId = ensureConversation(studentId, Number(incoming.conversationId) || null, question);
+            const history = historyForAi(studentId, conversationId);
+            const answer = await askGlobalChat({ question, history, lessonTitle: String(incoming.lessonTitle || '') });
+            // Dibatalkan siswa: jangan simpan apa pun
+            if (clientGone) return;
+            const userId = appendMessage(conversationId, 'user', question);
+            const answerId = appendMessage(conversationId, 'assistant', answer.reply, answer.examples);
+            sendJson(res, 200, { ok: true, conversationId, userId, answerId, ...answer });
           } catch (err) {
             sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'AI gagal menjawab' });
           }

@@ -189,3 +189,20 @@ textarea {
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+/* Tanya AI: kursor mengetik */
+.typing-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.55;
+  animation: typing-caret-blink 1s steps(2, start) infinite;
+}
+@keyframes typing-caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
