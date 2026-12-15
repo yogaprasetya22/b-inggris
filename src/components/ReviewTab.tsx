@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, CalendarClock, Check, Flame, Loader2, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, Flame, Loader2, Repeat, RotateCcw, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PracticeExercises } from '@/components/PracticeExercises';
 import { WrongAnswerExplain } from '@/components/WrongAnswerExplain';
 import { cn } from '@/lib/utils';
-import type { GradeResult, Question } from '@/types/dev-english.ts';
+import type { AiThreadExample, GradeResult, Question } from '@/types/dev-english.ts';
 import { gradeAnswer } from '@/utils/grader.ts';
 
 interface ReviewCard {
@@ -64,6 +65,11 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
   const [lastResult, setLastResult] = useState<{ days?: number | null; mastered?: boolean } | null>(null);
   const [stats, setStats] = useState({ right: 0, wrong: 0 });
   const [error, setError] = useState('');
+  const [retrying, setRetrying] = useState(false);
+  const [similar, setSimilar] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; examples: AiThreadExample[]; error?: string }>({
+    status: 'idle',
+    examples: [],
+  });
 
   const load = useCallback(async () => {
     setError('');
@@ -90,6 +96,8 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
     if (!card || !q || !userAnswer.trim() || feedback) return;
     const result = gradeAnswer(q, userAnswer);
     setFeedback(result);
+    // Percobaan ulang langsung: hanya untuk latihan, jadwal sudah dicatat di percobaan pertama
+    if (retrying) return;
     setStats((s) => (result.passed ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
     fetch('/api/review/answer', {
       method: 'POST',
@@ -112,13 +120,41 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
     setLego([]);
     setFeedback(null);
     setLastResult(null);
+    setRetrying(false);
+    setSimilar({ status: 'idle', examples: [] });
     onChanged?.();
+  }
+
+  function retry() {
+    setAnswer('');
+    setLego([]);
+    setFeedback(null);
+    setRetrying(true);
+  }
+
+  async function loadSimilar(wrongAnswer: string) {
+    if (!card) return;
+    setSimilar({ status: 'loading', examples: [] });
+    try {
+      const res = await fetch('/api/review/similar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lessonId: card.lessonId, questionId: card.questionId, userAnswer: wrongAnswer }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.examples?.length) throw new Error(data.error || 'AI belum memberi soal, coba lagi');
+      setSimilar({ status: 'done', examples: data.examples });
+    } catch (err) {
+      setSimilar({ status: 'error', examples: [], error: (err as Error).message });
+    }
   }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!started || e.key !== 'Enter' || e.shiftKey) return;
       const tag = (e.target as HTMLElement)?.tagName;
+      // Enter di kolom latihan serupa / tombol milik komponen lain jangan memindah soal
+      if (feedback && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON')) return;
       if (feedback) {
         e.preventDefault();
         next();
@@ -357,6 +393,9 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
                   : 'Bagus, ingatanmu masih kuat.'}
             </p>
           )}
+          {retrying && feedback.passed && (
+            <p className="mt-2 text-sm text-muted-foreground">Mantap, sekarang sudah benar. Soal ini tetap diulang nanti supaya menempel.</p>
+          )}
           {!feedback.passed && (
             <>
               <p className="mt-2 text-sm text-muted-foreground">Soal ini muncul lagi di akhir sesi.</p>
@@ -370,7 +409,40 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
               </div>
             </>
           )}
-          <div className="mt-4 flex justify-end">
+          {similar.status !== 'idle' && (
+            <div className="mt-4 rounded-xl border bg-card p-4">
+              <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="size-4 text-muted-foreground" /> Latihan serupa
+              </div>
+              {similar.status === 'loading' && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" /> AI sedang membuat 3 soal serupa
+                </p>
+              )}
+              {similar.status === 'error' && <p className="text-sm text-destructive">{similar.error}</p>}
+              {similar.status === 'done' && (
+                <PracticeExercises
+                  examples={similar.examples}
+                  storageKey={`review-${card.questionId}`}
+                  lessonId={card.lessonId}
+                  questionId={card.questionId}
+                  speechRate={speechRate}
+                />
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            {!feedback.passed && (
+              <Button variant="outline" onClick={retry}>
+                <Repeat className="size-4" /> Coba lagi
+              </Button>
+            )}
+            {(similar.status === 'idle' || similar.status === 'error') && (
+              <Button variant="outline" onClick={() => loadSimilar(feedback.passed ? '' : userAnswer)}>
+                <Sparkles className="size-4" /> Latihan serupa
+              </Button>
+            )}
             <Button onClick={next}>
               {queue.length > 1 || !feedback.passed ? 'Berikutnya' : 'Selesai'} <ArrowRight className="size-4" />
             </Button>

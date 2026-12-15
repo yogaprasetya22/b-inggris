@@ -53,7 +53,7 @@ import {
   syncPopularInternetBatch,
 } from './src/utils/internetHandbook.ts';
 import { getQuestionDeepExplanation } from './src/utils/explanations.ts';
-import { getReviewState, recordReview } from './src/utils/review.ts';
+import { getReviewState, recordReview, similarPractice } from './src/utils/review.ts';
 import { authConfig, getAccountForStudent, loginWithSupabase } from './src/utils/auth.ts';
 
 // Muat .env (SUPABASE_URL dst.) ke process.env untuk API server
@@ -101,7 +101,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -499,6 +499,21 @@ function installApi(middlewares: Middlewares) {
 
         if (urlPath === '/api/review' && req.method === 'GET') {
           sendJson(res, 200, { ok: true, ...getReviewState(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/review/similar' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const examples = await similarPractice(
+              Number(incoming.lessonId),
+              String(incoming.questionId || ''),
+              String(incoming.userAnswer || '')
+            );
+            sendJson(res, 200, { ok: true, examples });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Gagal membuat soal' });
+          }
           return;
         }
 

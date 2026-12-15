@@ -3,7 +3,8 @@
  * Soal yang pernah salah dijadwalkan ulang: 1 → 3 → 7 → 14 hari. Salah lagi = kembali ke awal.
  */
 import type { Question } from '../types/dev-english.ts';
-import { findLessonAndQuestionFromDb, getDb } from './db.ts';
+import { askAntigravityTutor } from './aiTutor.ts';
+import { findLessonAndQuestionFromDb, getAppState, getDb, setAppState } from './db.ts';
 
 type SqlRow = Record<string, any>;
 
@@ -211,4 +212,31 @@ export function recordReview(
     `UPDATE review_items SET box = ?, due_at = ?, last_answer = ?, updated_at = ? WHERE student_id = ? AND question_id = ?`
   ).run(box + 1, dueAt, answer || '', now.toISOString(), studentId, questionId);
   return { box: box + 1, dueAt, mastered, days: mastered ? null : INTERVAL_DAYS[box] };
+}
+
+const KIND_LABEL: Record<string, string> = {
+  mcq: 'pilihan ganda',
+  lego: 'susun kata',
+  typing: 'isi titik / ketik',
+};
+
+/** 3 soal serupa (jenis sama) untuk melatih kesalahan ini; disimpan supaya kali berikutnya instan */
+export async function similarPractice(lessonId: number, questionId: string, userAnswer = '') {
+  const found = findLessonAndQuestionFromDb({ lessonId, questionId });
+  if (!found) throw new Error('Soal tidak ditemukan');
+  const key = `similar:${questionId}`;
+  const cached = getAppState<any[] | null>(getDb(), key, null);
+  if (cached?.length) return cached;
+  const kind = KIND_LABEL[found.question.type] || 'campur';
+  const result = await askAntigravityTutor({
+    lessonId: found.lesson.id,
+    questionId,
+    mode: 'qa',
+    userQuestion: `buatkan 3 soal ${kind} yang serupa dengan soal ini, pola yang sama tapi kalimat berbeda${
+      userAnswer ? `. Tadi saya salah menjawab "${userAnswer}", latih bagian itu` : ''
+    }`,
+  });
+  const examples = (result as any)?.examples || [];
+  if (examples.length) setAppState(getDb(), key, examples);
+  return examples;
 }
