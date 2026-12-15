@@ -238,7 +238,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
             aria-label="Tanya AI"
             className={cn(
               'flex h-[100dvh] w-full flex-col overflow-hidden bg-background shadow-2xl',
-              full ? 'sm:h-[100dvh] sm:rounded-none' : 'sm:h-[85vh] sm:max-w-3xl sm:rounded-2xl sm:border'
+              full ? 'sm:h-[100dvh] sm:rounded-none' : 'sm:h-[88vh] sm:max-w-6xl sm:rounded-2xl sm:border'
             )}
             style={full ? { position: 'fixed', inset: 0 } : undefined}
           >
