@@ -3,6 +3,7 @@ import { Check, Copy, History, Maximize2, Minimize2, MessageCircleQuestion, Plus
 import { Composer } from '@/components/ui/composer';
 import { SpeakButton } from '@/components/SpeakButton';
 import { cn } from '@/lib/utils';
+import { getSelectedModel } from '@/lib/aiModel.ts';
 import { TypingMarkdown } from '@/components/TypingMarkdown';
 
 interface ChatMessage {
@@ -101,6 +102,12 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
   // Saat modal dibuka: muat daftar + percakapan terakhir
   useEffect(() => {
     if (!open) return;
+    // Panaskan AI selagi siswa mengetik, supaya pertanyaan pertama tidak menunggu proses AI menyala
+    void fetch('/api/ai-models/prewarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: getSelectedModel() }),
+    }).catch(() => {});
     void loadList();
     if (activeId && messages.length === 0) void openConversation(activeId);
     // eslint-disable-next-line react-hooks/exhaustive-deps

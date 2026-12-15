@@ -203,7 +203,8 @@ export function isKnownModel(id: string): boolean {
 
 /** Panaskan worker untuk model yang baru dipilih supaya jawaban pertama tidak lambat */
 export function prewarmModel(model: string): void {
-  if (isKnownModel(model)) void getPool(model).map((w) => w.prewarm());
+  const m = model || DEFAULT_MODEL;
+  if (isKnownModel(m)) void getPool(m).map((w) => w.prewarm());
 }
 // Sesi agy menumpuk riwayat tiap turn (makin lama makin lambat), jadi daur ulang lebih sering
 const MAX_TURNS_PER_WORKER = Number(process.env.AGY_TUTOR_MAX_TURNS) || 4;
