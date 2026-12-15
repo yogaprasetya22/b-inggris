@@ -18,7 +18,7 @@ import { ReviewTab, useReviewDueCount } from '@/components/ReviewTab';
 import { SidebarNav } from '@/components/SidebarNav';
 import { StudentCodeDialog } from '@/components/StudentCodeDialog';
 import { ScrollTopButton } from '@/components/ScrollTopButton';
-import { getStudentId } from '@/lib/student.ts';
+import { getAccount, getStudentId, takeLoginError } from '@/lib/student.ts';
 import { TeacherModal } from '@/components/TeacherModal';
 import { TheoryTab } from '@/components/TheoryTab';
 import { Topbar } from '@/components/Topbar';
@@ -30,7 +30,8 @@ export function App() {
   const [mobileLessonsOpen, setMobileLessonsOpen] = useState(false);
   const [mobileCheatOpen, setMobileCheatOpen] = useState(false);
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
-  const [studentCodeOpen, setStudentCodeOpen] = useState(false);
+  const [loginError] = useState(() => takeLoginError());
+  const [studentCodeOpen, setStudentCodeOpen] = useState(() => Boolean(loginError));
   const [handbookOpen, setHandbookOpen] = useState(false);
 
   const reviewDue = useReviewDueCount(`${store.activeTab}:${store.progress.history?.length || 0}`);
@@ -80,10 +81,11 @@ export function App() {
         onOpenMobileCheatSheet={() => setMobileCheatOpen(true)}
         onOpenTeacherModal={() => setTeacherModalOpen(true)}
         studentCode={getStudentId()}
+        accountName={getAccount()?.name || ''}
         onOpenStudentCode={() => setStudentCodeOpen(true)}
       />
 
-      <StudentCodeDialog open={studentCodeOpen} onOpenChange={setStudentCodeOpen} />
+      <StudentCodeDialog open={studentCodeOpen} onOpenChange={setStudentCodeOpen} loginError={loginError} />
       <ScrollTopButton />
 
       <div className="flex w-full flex-1 items-start gap-4 px-4 py-4 sm:px-6 sm:py-5">

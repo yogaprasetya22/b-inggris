@@ -54,6 +54,14 @@ import {
 } from './src/utils/internetHandbook.ts';
 import { getQuestionDeepExplanation } from './src/utils/explanations.ts';
 import { getReviewState, recordReview } from './src/utils/review.ts';
+import { authConfig, getAccountForStudent, loginWithSupabase } from './src/utils/auth.ts';
+
+// Muat .env (SUPABASE_URL dst.) ke process.env untuk API server
+try {
+  process.loadEnvFile('.env');
+} catch {
+  // .env tidak ada: login Google nonaktif
+}
 
 const ttsCache = new Map<string, Buffer>();
 
@@ -222,6 +230,23 @@ function installApi(middlewares: Middlewares) {
         if (urlPath === '/api/student/init' && req.method === 'POST') {
           const { studentId, isNew } = resolveStudent(headerStudent, { allowCreate: true });
           sendJson(res, 200, { ok: true, studentId, isNew });
+          return;
+        }
+
+        if (urlPath === '/api/auth/config' && req.method === 'GET') {
+          const { enabled, url, key } = authConfig();
+          sendJson(res, 200, { ok: true, enabled, url, key, account: getAccountForStudent(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/auth/google' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const account = await loginWithSupabase(String(incoming.accessToken || ''), headerStudent);
+            sendJson(res, 200, { ok: true, ...account });
+          } catch (err) {
+            sendJson(res, 401, { ok: false, error: err instanceof Error ? err.message : 'Login gagal' });
+          }
           return;
         }
 

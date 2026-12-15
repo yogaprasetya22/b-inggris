@@ -19,6 +19,7 @@ interface TopbarProps {
   onOpenMobileCheatSheet: () => void;
   onOpenTeacherModal: () => void;
   studentCode: string;
+  accountName?: string;
   onOpenStudentCode: () => void;
 }
 
@@ -37,6 +38,7 @@ export function Topbar({
   onOpenMobileCheatSheet,
   onOpenTeacherModal,
   studentCode,
+  accountName = '',
   onOpenStudentCode,
 }: TopbarProps) {
   const pct = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
@@ -111,12 +113,12 @@ export function Topbar({
           variant="ghost"
           size="sm"
           className="h-8 gap-1.5 px-2 font-mono text-xs sm:px-3"
-          title="Kode belajar untuk melanjutkan di perangkat lain"
+          title={accountName ? `Masuk sebagai ${accountName}` : 'Masuk dengan Google'}
           aria-label={`Kode belajar ${studentCode}`}
           onClick={onOpenStudentCode}
         >
           <KeyRound className="size-4 text-muted-foreground" />
-          <span className="hidden sm:inline">{studentCode || 'Kode'}</span>
+          <span className="hidden max-w-32 truncate sm:inline">{accountName ? accountName.split(' ')[0] : 'Masuk'}</span>
         </Button>
 
         <Button
