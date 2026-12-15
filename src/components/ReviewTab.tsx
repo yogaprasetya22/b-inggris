@@ -96,9 +96,9 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
     if (!card || !q || !userAnswer.trim() || feedback) return;
     const result = gradeAnswer(q, userAnswer);
     setFeedback(result);
-    // Percobaan ulang langsung: hanya untuk latihan, jadwal sudah dicatat di percobaan pertama
-    if (retrying) return;
-    setStats((s) => (result.passed ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
+    // Coba lagi: yang salah tidak dicatat dua kali, tapi kalau sudah benar → keluar dari "perlu diulang"
+    if (retrying && !result.passed) return;
+    if (!retrying) setStats((s) => (result.passed ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
     fetch('/api/review/answer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
