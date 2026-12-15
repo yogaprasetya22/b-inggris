@@ -1,0 +1,394 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, CalendarClock, Check, Flame, Loader2, RotateCcw, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { WrongAnswerExplain } from '@/components/WrongAnswerExplain';
+import { cn } from '@/lib/utils';
+import type { GradeResult, Question } from '@/types/dev-english.ts';
+import { gradeAnswer } from '@/utils/grader.ts';
+
+interface ReviewCard {
+  questionId: string;
+  lessonId: number;
+  lessonTitle: string;
+  question: Question;
+  kind: 'review' | 'refresh';
+  box: number;
+  wrongCount: number;
+  lastAnswer: string;
+}
+
+interface ReviewState {
+  cards: ReviewCard[];
+  dueCount: number;
+  activeCount: number;
+  masteredCount: number;
+  nextDueAt: string | null;
+  doneToday: number;
+  streak: number;
+}
+
+const INTERVAL_DAYS = [1, 3, 7, 14];
+
+function whenLabel(iso: string | null) {
+  if (!iso) return '';
+  const diff = new Date(iso).getTime() - Date.now();
+  const hours = Math.round(diff / 3_600_000);
+  if (hours < 1) return 'sebentar lagi';
+  if (hours < 24) return `${hours} jam lagi`;
+  return `${Math.round(hours / 24)} hari lagi`;
+}
+
+/** Jumlah soal yang jatuh tempo, untuk lencana di tab */
+export function useReviewDueCount(refreshKey: unknown) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/review')
+      .then((r) => r.json())
+      .then((d) => alive && d.ok && setCount(d.cards?.length || 0))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey]);
+  return count;
+}
+
+export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onChanged?: () => void }) {
+  const [state, setState] = useState<ReviewState | null>(null);
+  const [queue, setQueue] = useState<ReviewCard[]>([]);
+  const [started, setStarted] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [lego, setLego] = useState<number[]>([]);
+  const [feedback, setFeedback] = useState<GradeResult | null>(null);
+  const [lastResult, setLastResult] = useState<{ days?: number | null; mastered?: boolean } | null>(null);
+  const [stats, setStats] = useState({ right: 0, wrong: 0 });
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const res = await fetch('/api/review');
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Gagal memuat');
+      setState(data);
+      setQueue(data.cards);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const card = queue[0];
+  const q = card?.question;
+  const userAnswer = q?.type === 'lego' ? lego.map((i) => q.words?.[i] || '').join(' ') : answer;
+
+  function check() {
+    if (!card || !q || !userAnswer.trim() || feedback) return;
+    const result = gradeAnswer(q, userAnswer);
+    setFeedback(result);
+    setStats((s) => (result.passed ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
+    fetch('/api/review/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionId: card.questionId, passed: result.passed, answer: userAnswer }),
+    })
+      .then((r) => r.json())
+      .then((d) => setLastResult(d.result || null))
+      .catch(() => {});
+  }
+
+  function next() {
+    if (!card) return;
+    setQueue((qs) => {
+      const rest = qs.slice(1);
+      // Salah → muncul lagi di akhir sesi ini
+      return feedback && !feedback.passed ? [...rest, { ...card, kind: 'review', box: 0 }] : rest;
+    });
+    setAnswer('');
+    setLego([]);
+    setFeedback(null);
+    setLastResult(null);
+    onChanged?.();
+  }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!started || e.key !== 'Enter' || e.shiftKey) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (feedback) {
+        e.preventDefault();
+        next();
+      } else if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        check();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (error) {
+    return (
+      <div className="rounded-xl border bg-card p-6 text-sm">
+        <p className="text-destructive">{error}</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={load}>
+          Coba lagi
+        </Button>
+      </div>
+    );
+  }
+  if (!state) {
+    return (
+      <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Memuat jadwal ulang
+      </div>
+    );
+  }
+
+  const total = state.cards.length;
+  const reviewCount = state.cards.filter((c) => c.kind === 'review').length;
+
+  // Ringkasan sebelum mulai / setelah selesai
+  if (!started || !card) {
+    const finished = started && !card;
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
+          <h3 className="text-lg font-semibold tracking-tight">
+            {finished ? 'Latihan hari ini selesai' : 'Latihan hari ini'}
+          </h3>
+          <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
+            {finished
+              ? `Benar ${stats.right}, salah ${stats.wrong}. Soal yang benar dijadwalkan muncul lagi beberapa hari lagi supaya tidak lupa.`
+              : total > 0
+                ? `${reviewCount} soal yang pernah kamu jawab salah${total > reviewCount ? ` dan ${total - reviewCount} soal lama sebagai pengingat` : ''}. Sekitar ${Math.max(2, Math.round(total * 0.4))} menit.`
+                : 'Belum ada soal untuk diulang. Soal yang kamu jawab salah di Latihan otomatis masuk ke sini.'}
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat icon={<Flame className="size-4" />} label="Hari berturut-turut" value={state.streak} />
+            <Stat icon={<RotateCcw className="size-4" />} label="Perlu diulang" value={state.activeCount} />
+            <Stat icon={<Check className="size-4" />} label="Sudah dikuasai" value={state.masteredCount} />
+            <Stat
+              icon={<CalendarClock className="size-4" />}
+              label="Jadwal berikutnya"
+              value={state.nextDueAt ? whenLabel(state.nextDueAt) : '-'}
+            />
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            {!finished && total > 0 && (
+              <Button onClick={() => setStarted(true)}>
+                Mulai <ArrowRight className="size-4" />
+              </Button>
+            )}
+            {finished && (
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  setStarted(false);
+                  setStats({ right: 0, wrong: 0 });
+                  await load();
+                }}
+              >
+                Cek soal lagi
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+          <div className="font-medium text-foreground">Cara kerjanya</div>
+          <p className="mt-1 leading-relaxed">
+            Jawaban salah di Latihan masuk ke sini. Kalau benar saat diulang, soal muncul lagi setelah{' '}
+            {INTERVAL_DAYS.join(' → ')} hari. Setelah benar 4 kali berturut-turut, soal dianggap dikuasai. Kalau salah
+            lagi, jadwalnya mulai dari awal.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const done = total - queue.length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-primary transition-[width]"
+            style={{ width: `${Math.min(100, (done / Math.max(1, total)) * 100)}%` }}
+          />
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {queue.length} tersisa
+        </span>
+      </div>
+
+      <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Pertemuan {card.lessonId}</span>
+          <span>·</span>
+          <span className={cn('font-medium', card.kind === 'review' ? 'text-amber-700' : 'text-primary')}>
+            {card.kind === 'review'
+              ? card.wrongCount > 1
+                ? `Pernah salah ${card.wrongCount}×`
+                : 'Pernah salah'
+              : 'Pengingat'}
+          </span>
+          {card.kind === 'review' && card.lastAnswer && (
+            <>
+              <span>·</span>
+              <span>
+                jawabanmu dulu: <span className="font-mono line-through">{card.lastAnswer}</span>
+              </span>
+            </>
+          )}
+        </div>
+
+        <h3 className="mt-2 text-base font-semibold leading-relaxed sm:text-lg">{q.prompt}</h3>
+        {q.instruction && <p className="mt-1 text-sm text-muted-foreground">{q.instruction}</p>}
+        {q.template && <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 font-mono text-sm">{q.template}</p>}
+
+        <div className="mt-4">
+          {q.type === 'mcq' && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(q.options || []).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={!!feedback}
+                  onClick={() => setAnswer(opt)}
+                  className={cn(
+                    'rounded-xl border px-3 py-2.5 text-left font-mono text-sm transition-colors',
+                    answer === opt ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'
+                  )}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {q.type === 'lego' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex min-h-12 flex-wrap gap-1.5 rounded-xl border border-dashed p-2">
+                {lego.length === 0 && <span className="px-1 py-1 text-sm text-muted-foreground">Ketuk kata di bawah</span>}
+                {lego.map((idx, pos) => (
+                  <button
+                    key={`${idx}-${pos}`}
+                    type="button"
+                    disabled={!!feedback}
+                    onClick={() => setLego((l) => l.filter((_, p) => p !== pos))}
+                    className="rounded-lg bg-primary px-2.5 py-1 font-mono text-sm text-primary-foreground"
+                  >
+                    {q.words?.[idx]}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(q.words || []).map((w, idx) => (
+                  <button
+                    key={`${w}-${idx}`}
+                    type="button"
+                    disabled={!!feedback || lego.includes(idx)}
+                    onClick={() => setLego((l) => [...l, idx])}
+                    className="rounded-lg border px-2.5 py-1 font-mono text-sm hover:bg-muted/60 disabled:opacity-30"
+                  >
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {q.type === 'typing' && (
+            <input
+              autoFocus
+              value={answer}
+              disabled={!!feedback}
+              onChange={(e) => setAnswer(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !feedback) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  check();
+                }
+              }}
+              placeholder={q.placeholder || 'Ketik jawabanmu'}
+              className="h-11 w-full rounded-xl border bg-background px-3 font-mono text-base outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15 sm:text-sm"
+            />
+          )}
+        </div>
+
+        {!feedback && (
+          <div className="mt-4 flex justify-end">
+            <Button onClick={check} disabled={!userAnswer.trim()}>
+              Periksa
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          className={cn(
+            'rounded-2xl border p-5 sm:p-6',
+            feedback.passed
+              ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20'
+              : 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'
+          )}
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            {feedback.passed ? <Check className="size-4 text-emerald-700" /> : <X className="size-4 text-red-700" />}
+            {feedback.passed ? 'Benar' : 'Belum tepat'}
+          </div>
+          <p className="mt-1 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: feedback.message }} />
+          {feedback.passed && lastResult && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {lastResult.mastered
+                ? 'Soal ini sudah kamu kuasai.'
+                : lastResult.days
+                  ? `Muncul lagi ${lastResult.days} hari lagi.`
+                  : 'Bagus, ingatanmu masih kuat.'}
+            </p>
+          )}
+          {!feedback.passed && (
+            <>
+              <p className="mt-2 text-sm text-muted-foreground">Soal ini muncul lagi di akhir sesi.</p>
+              <div className="mt-4">
+                <WrongAnswerExplain
+                  lessonId={card.lessonId}
+                  questionId={card.questionId}
+                  userAnswer={userAnswer}
+                  speechRate={speechRate}
+                />
+              </div>
+            </>
+          )}
+          <div className="mt-4 flex justify-end">
+            <Button onClick={next}>
+              {queue.length > 1 || !feedback.passed ? 'Berikutnya' : 'Selesai'} <ArrowRight className="size-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number | string }) {
+  return (
+    <div className="rounded-xl border bg-background px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {icon}
+        {label}
+      </div>
+      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}

@@ -53,6 +53,7 @@ import {
   syncPopularInternetBatch,
 } from './src/utils/internetHandbook.ts';
 import { getQuestionDeepExplanation } from './src/utils/explanations.ts';
+import { getReviewState, recordReview } from './src/utils/review.ts';
 
 const ttsCache = new Map<string, Buffer>();
 
@@ -465,6 +466,26 @@ function installApi(middlewares: Middlewares) {
               lessonStatus,
               curriculum: lessonStatus?.unlockedNext != null ? getStudentCurriculum(studentId) : undefined,
             });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/review' && req.method === 'GET') {
+          sendJson(res, 200, { ok: true, ...getReviewState(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/review/answer' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const result = recordReview(currentStudent(), {
+              questionId: String(incoming.questionId || ''),
+              passed: Boolean(incoming.passed),
+              answer: String(incoming.answer || ''),
+            });
+            sendJson(res, 200, { ok: true, result });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' });
           }

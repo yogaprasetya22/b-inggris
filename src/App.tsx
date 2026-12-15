@@ -14,6 +14,7 @@ import { HandbookDialog } from '@/components/HandbookDialog';
 import { MethodTab } from '@/components/MethodTab';
 import { QuizTab } from '@/components/QuizTab';
 import { ReportTab } from '@/components/ReportTab';
+import { ReviewTab, useReviewDueCount } from '@/components/ReviewTab';
 import { SidebarNav } from '@/components/SidebarNav';
 import { StudentCodeDialog } from '@/components/StudentCodeDialog';
 import { ScrollTopButton } from '@/components/ScrollTopButton';
@@ -31,6 +32,8 @@ export function App() {
   const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const [studentCodeOpen, setStudentCodeOpen] = useState(false);
   const [handbookOpen, setHandbookOpen] = useState(false);
+
+  const reviewDue = useReviewDueCount(`${store.activeTab}:${store.progress.history?.length || 0}`);
 
   const completedCount = store.LESSONS.filter(
     (l) => store.progress.lessons?.[l.id]?.completed
@@ -117,12 +120,20 @@ export function App() {
           </div>
 
           <Tabs value={store.activeTab} onValueChange={store.setActiveTab} className="w-full">
-            <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-4 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
+            <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-5 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
               <TabsTrigger value="theory" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
                 Materi
               </TabsTrigger>
               <TabsTrigger value="quiz" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
                 Latihan
+              </TabsTrigger>
+              <TabsTrigger value="review" className="h-full gap-1.5 px-2 py-0 text-sm font-medium sm:px-4">
+                Ulang
+                {reviewDue > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 text-[11px] leading-4 font-semibold text-white tabular-nums">
+                    {reviewDue}
+                  </span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="method" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
                 <span className="sm:hidden">Metode</span>
@@ -139,6 +150,10 @@ export function App() {
                 speechRate={store.speechRate}
                 onStartQuiz={() => store.setActiveTab('quiz')}
               />
+            </TabsContent>
+
+            <TabsContent value="review">
+              {store.activeTab === 'review' && <ReviewTab speechRate={store.speechRate} />}
             </TabsContent>
 
             <TabsContent value="quiz">

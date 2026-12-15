@@ -23,7 +23,7 @@ const CURRICULUM_STORAGE_KEY = 'dev-english-curriculum-v3';
 const HANDBOOK_STORAGE_KEY = 'dev-english-handbook-v3';
 const METHODS_STORAGE_KEY = 'dev-english-methods-v1';
 const UICONFIG_STORAGE_KEY = 'dev-english-uiconfig-v1';
-const VALID_TABS = new Set(['theory', 'quiz', 'method', 'report']);
+const VALID_TABS = new Set(['theory', 'quiz', 'review', 'method', 'report']);
 
 const EMPTY_UI_CONFIG: UiConfigBundle = {
   appTitle: 'DevEnglish',
