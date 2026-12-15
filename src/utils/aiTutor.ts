@@ -1935,3 +1935,62 @@ export async function explainWrongAnswer(lessonId: number, questionId: string, u
   );
   return explanation;
 }
+
+// ---------------------------------------------------------------------------
+// Tanya AI global: chat bebas seputar bahasa Inggris, tidak terikat soal tertentu
+// ---------------------------------------------------------------------------
+
+export interface GlobalChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export async function askGlobalChat({
+  question,
+  history = [],
+  lessonTitle = '',
+}: {
+  question: string;
+  history?: GlobalChatTurn[];
+  lessonTitle?: string;
+}): Promise<{ reply: string; examples: Array<{ en: string; id: string; note?: string }>; inScope: boolean }> {
+  const q = String(question || '').trim().slice(0, 2000);
+  if (!q) throw new Error('Pertanyaan kosong');
+  const recent = history
+    .slice(-8)
+    .map((t) => `${t.role === 'user' ? 'Siswa' : 'Tutor'}: ${String(t.text || '').slice(0, 1200)}`)
+    .join('\n');
+
+  const prompt = [
+    'Kamu tutor bahasa Inggris untuk programmer Indonesia (pemula sampai menengah).',
+    'Jawab dalam bahasa Indonesia santai dan jelas. Kalimat bahasa Inggris tetap dalam bahasa Inggris.',
+    'Fokus: grammar, kosakata, pengucapan, terjemahan, dan bahasa Inggris di dunia kerja programmer.',
+    'Kalau pertanyaan di luar belajar bahasa Inggris, tolak dengan sopan (inScope false) dan arahkan kembali.',
+    'Kalau siswa bertanya "kenapa pakai X", jelaskan ATURANnya, bandingkan dengan pilihan yang salah, lalu beri pola rumus.',
+    'Pertanyaan pendek seperti "lagi", "contoh lain", "maksudnya?" merujuk ke percakapan sebelumnya.',
+    'Format reply: markdown ringkas. Pakai **tebal** untuk kata kunci, daftar bernomor untuk langkah, `kode` untuk rumus.',
+    'Jangan bertele-tele: maksimal ~200 kata kecuali siswa minta detail.',
+    lessonTitle ? `Siswa sedang belajar: ${lessonTitle}.` : '',
+    recent ? `\nPercakapan sebelumnya:\n${recent}` : '',
+    `\nPertanyaan siswa sekarang: ${q}`,
+    '\nBalas HANYA JSON: {"inScope": true, "reply": "markdown", "examples": [{"en": "kalimat Inggris", "id": "terjemahan", "note": "kenapa benar, singkat"}]}',
+    'examples berisi 2-4 contoh kalimat yang relevan (boleh kosong kalau tidak perlu).',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'global-chat');
+  const d = extractJsonObject(result.rawResponse);
+  if (!d) {
+    const raw = String(result.rawResponse || '').trim();
+    if (!raw) throw new Error('AI tidak memberi jawaban, coba lagi');
+    return { reply: raw, examples: [], inScope: true };
+  }
+  const examples = Array.isArray(d.examples)
+    ? d.examples
+        .filter((e: any) => e && e.en)
+        .slice(0, 5)
+        .map((e: any) => ({ en: String(e.en), id: String(e.id || ''), note: e.note ? String(e.note) : undefined }))
+    : [];
+  return { reply: String(d.reply || ''), examples, inScope: d.inScope !== false };
+}

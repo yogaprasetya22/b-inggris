@@ -9,6 +9,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { GlobalAiChat } from '@/components/GlobalAiChat';
 import { CheatSheetPanel } from '@/components/CheatSheetPanel';
 import { HandbookDialog } from '@/components/HandbookDialog';
 import { MethodTab } from '@/components/MethodTab';
@@ -87,6 +88,7 @@ export function App() {
 
       <StudentCodeDialog open={studentCodeOpen} onOpenChange={setStudentCodeOpen} loginError={loginError} />
       <ScrollTopButton />
+      <GlobalAiChat lessonTitle={store.currentLesson.title} speechRate={store.speechRate} />
 
       <div className="flex w-full flex-1 items-start gap-4 px-4 py-4 sm:px-6 sm:py-5">
         {!store.focusMode && (

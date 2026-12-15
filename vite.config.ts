@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   askAntigravityTutor,
+  askGlobalChat,
   parseImageDataUrl,
   isKnownModel,
   listAiModels,
@@ -101,7 +102,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -499,6 +500,21 @@ function installApi(middlewares: Middlewares) {
 
         if (urlPath === '/api/review' && req.method === 'GET') {
           sendJson(res, 200, { ok: true, ...getReviewState(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/global-chat' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const answer = await askGlobalChat({
+              question: String(incoming.question || ''),
+              history: Array.isArray(incoming.history) ? incoming.history : [],
+              lessonTitle: String(incoming.lessonTitle || ''),
+            });
+            sendJson(res, 200, { ok: true, ...answer });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'AI gagal menjawab' });
+          }
           return;
         }
 

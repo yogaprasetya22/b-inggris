@@ -62,7 +62,7 @@ export function ScrollTopButton() {
       aria-hidden={!visible}
       className={cn(
         'fixed right-4 z-40 flex size-10 items-center justify-center rounded-full border bg-card/95 text-muted-foreground shadow-sm backdrop-blur-xs',
-        'bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:right-6 sm:bottom-6',
+        'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] sm:right-6 sm:bottom-20',
         'transition-[opacity,transform,color] duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-95',
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'
       )}
