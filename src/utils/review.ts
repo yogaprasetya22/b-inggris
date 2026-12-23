@@ -4,6 +4,7 @@
  */
 import type { Question } from '../types/dev-english.ts';
 import { askAntigravityTutor } from './aiTutor.ts';
+import { getStudentCurriculum } from './learning.ts';
 import { findLessonAndQuestionFromDb, getAppState, getDb, setAppState } from './db.ts';
 
 type SqlRow = Record<string, any>;
@@ -70,7 +71,7 @@ export interface ReviewCard {
   lessonTitle: string;
   question: Question;
   /** review = pernah salah; refresh = pengingat soal lama yang sudah benar */
-  kind: 'review' | 'refresh';
+  kind: 'review' | 'refresh' | 'weekly';
   box: number;
   wrongCount: number;
   lastAnswer: string;
@@ -239,4 +240,47 @@ export async function similarPractice(lessonId: number, questionId: string, user
   const examples = (result as any)?.examples || [];
   if (examples.length) setAppState(getDb(), key, examples);
   return examples;
+}
+
+const WEEKLY_SIZE = 12;
+
+/** Minggu yang semua pertemuannya sudah terbuka & lulus → bisa diulang. */
+export function listWeeks(studentId: string) {
+  const weeks = new Map<string, { week: string; lessons: Array<{ id: number; title: string }>; ready: boolean }>();
+  for (const l of getStudentCurriculum(studentId)) {
+    const w = weeks.get(l.week) || { week: l.week, lessons: [], ready: true };
+    w.lessons.push({ id: l.id, title: l.title.split(':')[0] });
+    if (l.locked || !l.passed) w.ready = false;
+    weeks.set(l.week, w);
+  }
+  return [...weeks.values()].filter((w) => w.ready);
+}
+
+/** Campuran acak soal semua pertemuan di minggu itu (benar maupun salah), tanpa soal bebas. */
+export function weeklyCards(studentId: string, week: string): ReviewCard[] {
+  const lessons = getStudentCurriculum(studentId).filter((l) => l.week === week && !l.locked);
+  if (!lessons.length) throw new Error('Minggu ini belum terbuka');
+  const pools = lessons.map((l) =>
+    (l.questions || [])
+      .filter((q: Question) => q.type !== 'challenge')
+      .map((q: Question) => ({ lesson: l, q, r: Math.random() }))
+      .sort((a, b) => a.r - b.r)
+  );
+  // Bagi rata antar pertemuan, lalu acak urutannya
+  const picked: typeof pools[number] = [];
+  for (let i = 0; picked.length < WEEKLY_SIZE && pools.some((p) => p.length > i); i++) {
+    for (const p of pools) if (p[i] && picked.length < WEEKLY_SIZE) picked.push(p[i]);
+  }
+  return picked
+    .sort(() => Math.random() - 0.5)
+    .map(({ lesson, q }) => ({
+      questionId: q.id,
+      lessonId: lesson.id,
+      lessonTitle: lesson.title,
+      question: q,
+      kind: 'weekly' as const,
+      box: 0,
+      wrongCount: 0,
+      lastAnswer: '',
+    }));
 }

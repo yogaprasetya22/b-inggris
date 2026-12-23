@@ -12,7 +12,7 @@ interface ReviewCard {
   lessonId: number;
   lessonTitle: string;
   question: Question;
-  kind: 'review' | 'refresh';
+  kind: 'review' | 'refresh' | 'weekly';
   box: number;
   wrongCount: number;
   lastAnswer: string;
@@ -26,6 +26,7 @@ interface ReviewState {
   nextDueAt: string | null;
   doneToday: number;
   streak: number;
+  weeks?: Array<{ week: string; lessons: Array<{ id: number; title: string }> }>;
 }
 
 const INTERVAL_DAYS = [1, 3, 7, 14];
@@ -66,6 +67,9 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
   const [stats, setStats] = useState({ right: 0, wrong: 0 });
   const [error, setError] = useState('');
   const [retrying, setRetrying] = useState(false);
+  // Ulangan mingguan: nama minggu yang sedang diulang + hasil percobaan pertama per soal
+  const [weekly, setWeekly] = useState<string | null>(null);
+  const [firstTry, setFirstTry] = useState<Record<string, { lesson: string; passed: boolean }>>({});
   const [similar, setSimilar] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; examples: AiThreadExample[]; error?: string }>({
     status: 'idle',
     examples: [],
@@ -88,6 +92,27 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
     void load();
   }, [load]);
 
+  async function startWeekly(week: string) {
+    setError('');
+    try {
+      const res = await fetch('/api/review/weekly', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ week }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.cards?.length) throw new Error(data.error || 'Belum ada soal untuk minggu ini');
+      setState((s) => (s ? { ...s, cards: data.cards } : s));
+      setQueue(data.cards);
+      setWeekly(week);
+      setFirstTry({});
+      setStats({ right: 0, wrong: 0 });
+      setStarted(true);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   const card = queue[0];
   const q = card?.question;
   const userAnswer = q?.type === 'lego' ? lego.map((i) => q.words?.[i] || '').join(' ') : answer;
@@ -98,6 +123,10 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
     setFeedback(result);
     // Coba lagi: yang salah tidak dicatat dua kali, tapi kalau sudah benar → keluar dari "perlu diulang"
     if (retrying && !result.passed) return;
+    if (!retrying && !firstTry[card.questionId]) {
+      const lesson = card.lessonTitle.split(':')[0];
+      setFirstTry((f) => ({ ...f, [card.questionId]: { lesson, passed: result.passed } }));
+    }
     if (!retrying) setStats((s) => (result.passed ? { ...s, right: s.right + 1 } : { ...s, wrong: s.wrong + 1 }));
     fetch('/api/review/answer', {
       method: 'POST',
@@ -195,15 +224,19 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
       <div className="flex flex-col gap-4">
         <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
           <h3 className="text-lg font-semibold tracking-tight">
-            {finished ? 'Latihan hari ini selesai' : 'Latihan hari ini'}
+            {finished && weekly ? `Ulangan ${weekly.split('•')[0].trim()} selesai` : finished ? 'Latihan hari ini selesai' : 'Latihan hari ini'}
           </h3>
           <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
-            {finished
+            {finished && weekly
+              ? `Benar ${stats.right}, salah ${stats.wrong}. Yang salah sudah masuk daftar Ulang supaya diulang besok.`
+              : finished
               ? `Benar ${stats.right}, salah ${stats.wrong}. Soal yang benar dijadwalkan muncul lagi beberapa hari lagi supaya tidak lupa.`
               : total > 0
                 ? `${reviewCount} soal yang pernah kamu jawab salah${total > reviewCount ? ` dan ${total - reviewCount} soal lama sebagai pengingat` : ''}. Sekitar ${Math.max(2, Math.round(total * 0.4))} menit.`
                 : 'Belum ada soal untuk diulang. Soal yang kamu jawab salah di Latihan otomatis masuk ke sini.'}
           </p>
+
+          {finished && weekly && <WeeklyBreakdown firstTry={firstTry} />}
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat icon={<Flame className="size-4" />} label="Hari berturut-turut" value={state.streak} />
@@ -227,6 +260,7 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
                 variant="outline"
                 onClick={async () => {
                   setStarted(false);
+                  setWeekly(null);
                   setStats({ right: 0, wrong: 0 });
                   await load();
                 }}
@@ -236,6 +270,32 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
             )}
           </div>
         </div>
+
+        {!!state.weeks?.length && (
+          <div className="rounded-2xl border bg-card p-5 shadow-xs">
+            <h3 className="font-semibold">Ulangan mingguan</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {WEEKLY_HINT}
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {state.weeks.map((w) => (
+                <button
+                  key={w.week}
+                  onClick={() => startWeekly(w.week)}
+                  className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium">{w.week}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {w.lessons.map((l) => l.title).join(', ')}
+                    </span>
+                  </span>
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
           <div className="font-medium text-foreground">Cara kerjanya</div>
@@ -274,7 +334,9 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
               ? card.wrongCount > 1
                 ? `Pernah salah ${card.wrongCount}×`
                 : 'Pernah salah'
-              : 'Pengingat'}
+              : card.kind === 'weekly'
+                ? 'Ulangan mingguan'
+                : 'Pengingat'}
           </span>
           {card.kind === 'review' && card.lastAnswer && (
             <>
@@ -461,6 +523,43 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
         {label}
       </div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+const WEEKLY_HINT =
+  '12 soal acak dari semua pertemuan di minggu yang sudah selesai, termasuk yang dulu benar. Yang salah otomatis masuk daftar Ulang.';
+
+function WeeklyBreakdown({ firstTry }: { firstTry: Record<string, { lesson: string; passed: boolean }> }) {
+  const byLesson = new Map<string, { right: number; total: number }>();
+  for (const r of Object.values(firstTry)) {
+    const b = byLesson.get(r.lesson) || { right: 0, total: 0 };
+    b.total += 1;
+    if (r.passed) b.right += 1;
+    byLesson.set(r.lesson, b);
+  }
+  return (
+    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+      {[...byLesson.entries()].map(([lesson, b]) => {
+        const pct = b.right / b.total;
+        return (
+          <div key={lesson} className="rounded-lg border px-3 py-2 text-sm">
+            <div className="flex justify-between">
+              <span className="font-medium">{lesson}</span>
+              <span className="tabular-nums">
+                {b.right}/{b.total}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn('h-full rounded-full', pct >= 0.8 ? 'bg-emerald-500' : pct >= 0.5 ? 'bg-amber-500' : 'bg-rose-500')}
+                style={{ width: `${pct * 100}%` }}
+              />
+            </div>
+            {pct < 0.8 && <p className="mt-1 text-xs text-muted-foreground">Mulai lupa — buka lagi Materi pertemuan ini.</p>}
+          </div>
+        );
+      })}
     </div>
   );
 }

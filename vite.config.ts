@@ -64,7 +64,7 @@ import {
   historyForAi,
   listConversations,
 } from './src/utils/chatHistory.ts';
-import { getReviewState, recordReview, similarPractice } from './src/utils/review.ts';
+import { getReviewState, listWeeks, recordReview, similarPractice, weeklyCards } from './src/utils/review.ts';
 import { authConfig, getAccountForStudent, loginWithSupabase } from './src/utils/auth.ts';
 
 // Muat .env (SUPABASE_URL dst.) ke process.env untuk API server
@@ -554,8 +554,18 @@ function installApi(middlewares: Middlewares) {
           return;
         }
 
+        if (urlPath === '/api/review/weekly' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            sendJson(res, 200, { ok: true, cards: weeklyCards(currentStudent(), String(incoming.week || '')) });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal memuat ulangan' });
+          }
+          return;
+        }
+
         if (urlPath === '/api/review' && req.method === 'GET') {
-          sendJson(res, 200, { ok: true, ...getReviewState(currentStudent()) });
+          sendJson(res, 200, { ok: true, ...getReviewState(currentStudent()), weeks: listWeeks(currentStudent()) });
           return;
         }
 
