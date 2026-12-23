@@ -8,6 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { DailyPlan, FREE_TOPIC_KEY, WeaknessCard } from '@/components/DailyPlan';
 import { FreeWriteTab } from '@/components/FreeWriteTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GlobalAiChat } from '@/components/GlobalAiChat';
@@ -123,6 +124,8 @@ export function App() {
               {store.currentLesson.subtitle}
             </p>
           </div>
+
+          <DailyPlan refreshKey={`${store.activeTab}:${reviewDue}`} onOpenTab={store.setActiveTab} />
 
           <Tabs value={store.activeTab} onValueChange={store.setActiveTab} className="w-full">
             <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-6 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
@@ -251,6 +254,14 @@ export function App() {
             </TabsContent>
 
             <TabsContent value="report">
+              {store.activeTab === 'report' && (
+                <WeaknessCard
+                  onPractice={(task) => {
+                    localStorage.setItem(FREE_TOPIC_KEY, task);
+                    store.setActiveTab('free');
+                  }}
+                />
+              )}
               <ReportTab
                 lessons={store.LESSONS}
                 progress={store.progress}

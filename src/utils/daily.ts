@@ -1,0 +1,118 @@
+/**
+ * Latihan hari ini (target harian) + analisis kelemahan dari jawaban salah.
+ */
+import { runAiJsonPrompt } from './aiTutor.ts';
+import { getAppState, getDb, setAppState } from './db.ts';
+
+type SqlRow = Record<string, any>;
+
+export const DAILY_GOALS = { review: 5, free: 2, fresh: 1 } as const;
+
+const day = (now = new Date()) => now.toISOString().slice(0, 10); // sama dengan review_days (UTC)
+
+let ready = false;
+function db() {
+  const d = getDb();
+  if (!ready) {
+    d.exec(`
+      CREATE TABLE IF NOT EXISTS free_writes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        task TEXT NOT NULL,
+        sentence TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        corrected TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_free_writes_student ON free_writes(student_id, at);
+    `);
+    ready = true;
+  }
+  return d;
+}
+
+export function recordFreeWrite(
+  studentId: string,
+  r: { task: string; sentence: string; verdict: string; corrected: string }
+) {
+  db()
+    .prepare('INSERT INTO free_writes (student_id, at, task, sentence, verdict, corrected) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(studentId, new Date().toISOString(), r.task, r.sentence, r.verdict, r.corrected);
+}
+
+export function getDailyPlan(studentId: string) {
+  const d = db();
+  const today = day();
+  const count = (sql: string) => Number((d.prepare(sql).get(studentId, `${today}%`) as SqlRow)?.n || 0);
+  const review = Number(
+    (d.prepare('SELECT done FROM review_days WHERE student_id = ? AND day = ?').get(studentId, today) as SqlRow)?.done || 0
+  );
+  const free = count('SELECT COUNT(*) n FROM free_writes WHERE student_id = ? AND at LIKE ?');
+  const fresh = count('SELECT COUNT(DISTINCT question_id) n FROM answer_history WHERE student_id = ? AND timestamp LIKE ?');
+  const steps = [
+    { id: 'review', tab: 'review', label: 'Ulang soal yang pernah salah', done: review, goal: DAILY_GOALS.review },
+    { id: 'free', tab: 'free', label: 'Tulis kalimat di Bebas', done: free, goal: DAILY_GOALS.free },
+    { id: 'fresh', tab: 'quiz', label: 'Jawab soal baru di Latihan', done: fresh, goal: DAILY_GOALS.fresh },
+  ];
+  return { day: today, steps, complete: steps.every((s) => s.done >= s.goal) };
+}
+
+export interface Weakness {
+  title: string;
+  detail: string;
+  wrong: string;
+  right: string;
+  practice: string;
+}
+
+/** Kelemahan dari jawaban salah terbaru. Cache per hari; refresh = paksa analisis ulang. */
+export async function getWeaknesses(studentId: string, refresh = false) {
+  const d = db();
+  const key = `weak:${studentId}`;
+  const cached = getAppState<{ day: string; items: Weakness[]; basedOn: number } | null>(d, key, null);
+  if (cached && !refresh && cached.day === day()) return cached;
+
+  const quiz = d
+    .prepare(
+      `SELECT prompt, user_answer FROM answer_history WHERE student_id = ? AND passed = 0
+       ORDER BY timestamp DESC LIMIT 30`
+    )
+    .all(studentId) as SqlRow[];
+  const free = d
+    .prepare(
+      `SELECT sentence, corrected FROM free_writes WHERE student_id = ? AND verdict != 'benar'
+       ORDER BY at DESC LIMIT 15`
+    )
+    .all(studentId) as SqlRow[];
+  const basedOn = quiz.length + free.length;
+  if (basedOn < 3) return { day: day(), items: [] as Weakness[], basedOn };
+
+  const lines = [
+    ...quiz.map((r) => `- Soal: ${String(r.prompt).slice(0, 160)} | Jawaban siswa: ${String(r.user_answer).slice(0, 160)}`),
+    ...free.map((r) => `- Kalimat bebas: ${r.sentence} | Seharusnya: ${r.corrected}`),
+  ].join('\n');
+  const prompt = [
+    'Kamu tutor bahasa Inggris untuk programmer Indonesia. Berikut jawaban SALAH terbaru seorang siswa:',
+    lines,
+    'Temukan maksimal 3 POLA kesalahan yang paling sering (mis. lupa artikel a/an, tense lampau, urutan kata, to be).',
+    'Abaikan typo tunggal. Tulis dalam bahasa Indonesia santai dan singkat.',
+    'Balas HANYA JSON: {"items":[{"title":"nama pola, maks 6 kata","detail":"1-2 kalimat aturan yang perlu diingat","wrong":"contoh kalimat salah dari jawaban siswa","right":"versi benarnya","practice":"tugas menulis 1 kalimat untuk melatih pola ini, dalam bahasa Indonesia"}]}',
+  ].join('\n');
+  const data = await runAiJsonPrompt(prompt, 90000);
+  const items: Weakness[] = Array.isArray(data?.items)
+    ? data!.items
+        .filter((w: any) => w && w.title)
+        .slice(0, 3)
+        .map((w: any) => ({
+          title: String(w.title),
+          detail: String(w.detail || ''),
+          wrong: String(w.wrong || ''),
+          right: String(w.right || ''),
+          practice: String(w.practice || ''),
+        }))
+    : [];
+  if (!items.length) throw new Error('AI belum bisa menganalisis, coba lagi');
+  const value = { day: day(), items, basedOn };
+  setAppState(d, key, value);
+  return value;
+}

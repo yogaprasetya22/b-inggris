@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Loader2, PenLine, Shuffle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FREE_TOPIC_KEY } from '@/components/DailyPlan';
 import { cn } from '@/lib/utils';
 import type { Lesson } from '@/types/dev-english';
 
@@ -52,8 +53,14 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
     );
   }, [lessons, currentLessonId]);
 
-  const [taskKey, setTaskKey] = useState<string>(() => tasks[0]?.key || OWN_TOPIC);
-  const [ownTopic, setOwnTopic] = useState('');
+  // Dari Rapor "Latih di Bebas": buka dengan topik kelemahan itu
+  const [initialTopic] = useState(() => {
+    const t = localStorage.getItem(FREE_TOPIC_KEY) || '';
+    localStorage.removeItem(FREE_TOPIC_KEY);
+    return t;
+  });
+  const [taskKey, setTaskKey] = useState<string>(() => (initialTopic ? OWN_TOPIC : tasks[0]?.key || OWN_TOPIC));
+  const [ownTopic, setOwnTopic] = useState(initialTopic);
   const [sentence, setSentence] = useState('');
   const [loading, setLoading] = useState(false);
   const [attempts, setAttempts] = useState<Record<string, Attempt[]>>({});

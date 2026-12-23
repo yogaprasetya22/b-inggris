@@ -1,3 +1,4 @@
+import { getDailyPlan, getWeaknesses, recordFreeWrite } from './src/utils/daily.ts';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
@@ -111,7 +112,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/free-write', '/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/weakness', '/api/free-write', '/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -350,6 +351,20 @@ function installApi(middlewares: Middlewares) {
           return;
         }
 
+        if (urlPath === '/api/daily' && req.method === 'GET') {
+          sendJson(res, 200, { ok: true, ...getDailyPlan(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/weakness' && (req.method === 'GET' || req.method === 'POST')) {
+          try {
+            sendJson(res, 200, { ok: true, ...(await getWeaknesses(currentStudent(), req.method === 'POST')) });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Analisis gagal' });
+          }
+          return;
+        }
+
         if (urlPath === '/api/free-write' && req.method === 'POST') {
           try {
             const incoming = await readJsonBody(req);
@@ -357,6 +372,12 @@ function installApi(middlewares: Middlewares) {
               task: String(incoming.task || ''),
               rule: String(incoming.rule || ''),
               sentence: String(incoming.sentence || ''),
+            });
+            recordFreeWrite(currentStudent(), {
+              task: String(incoming.task || ''),
+              sentence: String(incoming.sentence || ''),
+              verdict: result.verdict,
+              corrected: result.corrected,
             });
             sendJson(res, 200, { ok: true, result });
           } catch (err) {
