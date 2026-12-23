@@ -8,6 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { FreeWriteTab } from '@/components/FreeWriteTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GlobalAiChat } from '@/components/GlobalAiChat';
 import { CheatSheetPanel } from '@/components/CheatSheetPanel';
@@ -124,7 +125,7 @@ export function App() {
           </div>
 
           <Tabs value={store.activeTab} onValueChange={store.setActiveTab} className="w-full">
-            <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-5 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
+            <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-6 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
               <TabsTrigger value="theory" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
                 Materi
               </TabsTrigger>
@@ -138,6 +139,9 @@ export function App() {
                     {reviewDue}
                   </span>
                 )}
+              </TabsTrigger>
+              <TabsTrigger value="free" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+                Bebas
               </TabsTrigger>
               <TabsTrigger value="method" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
                 <span className="sm:hidden">Metode</span>
@@ -158,6 +162,12 @@ export function App() {
 
             <TabsContent value="review">
               {store.activeTab === 'review' && <ReviewTab speechRate={store.speechRate} />}
+            </TabsContent>
+
+            <TabsContent value="free">
+              {store.activeTab === 'free' && (
+                <FreeWriteTab lessons={store.LESSONS} currentLessonId={store.currentLesson.id} />
+              )}
             </TabsContent>
 
             <TabsContent value="quiz">

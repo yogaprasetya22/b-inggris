@@ -1,0 +1,249 @@
+import { useMemo, useState } from 'react';
+import { ArrowRight, Check, Copy, Loader2, PenLine, Shuffle, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import type { Lesson } from '@/types/dev-english';
+
+type Verdict = 'benar' | 'kurang_natural' | 'salah';
+interface FreeResult {
+  verdict: Verdict;
+  summary: string;
+  corrected: string;
+  natural: string;
+  points: string[];
+  alternatives: Array<{ en: string; id: string }>;
+}
+interface Task {
+  key: string;
+  source: string;
+  title: string;
+  rule: string;
+  hint: string;
+}
+interface Attempt {
+  sentence: string;
+  result?: FreeResult;
+  error?: string;
+}
+
+const VERDICT: Record<Verdict, { label: string; icon: typeof Check; cls: string }> = {
+  benar: { label: 'Sudah benar', icon: Check, cls: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100' },
+  kurang_natural: { label: 'Hampir, bisa lebih natural', icon: TriangleAlert, cls: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' },
+  salah: { label: 'Masih ada yang salah', icon: X, cls: 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100' },
+};
+
+const OWN_TOPIC = 'own';
+
+/** Latihan Bebas tanpa skor: tulis kalimat sendiri, AI menilai benar / kurang natural / salah. */
+export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; currentLessonId: number }) {
+  const tasks = useMemo<Task[]>(() => {
+    const open = lessons.filter((l) => !l.locked);
+    const ordered = [...open.filter((l) => l.id === currentLessonId), ...open.filter((l) => l.id !== currentLessonId)];
+    return ordered.flatMap((l) =>
+      (l.questions || [])
+        .filter((q) => q.type === 'challenge')
+        .map((q) => ({
+          key: `${l.id}:${q.id}`,
+          source: `${l.title.split(':')[0]}${q.caseTitle ? ` • ${q.caseTitle}` : ''}`,
+          title: q.prompt.replace(/^Latihan bebas:\s*/i, ''),
+          rule: q.instruction,
+          hint: q.hint,
+        }))
+    );
+  }, [lessons, currentLessonId]);
+
+  const [taskKey, setTaskKey] = useState<string>(() => tasks[0]?.key || OWN_TOPIC);
+  const [ownTopic, setOwnTopic] = useState('');
+  const [sentence, setSentence] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [attempts, setAttempts] = useState<Record<string, Attempt[]>>({});
+
+  const task: Task =
+    tasks.find((t) => t.key === taskKey) || {
+      key: OWN_TOPIC,
+      source: 'Topik sendiri',
+      title: ownTopic || 'Tulis kalimat apa saja',
+      rule: '',
+      hint: 'Mulai dari kalimat pendek: subjek + kata kerja + keterangan. Contoh: I fixed a bug yesterday.',
+    };
+  const history = attempts[task.key] || [];
+
+  function pickTask(key: string) {
+    setTaskKey(key);
+    setSentence('');
+  }
+
+  function randomTask() {
+    if (!tasks.length) return;
+    const others = tasks.filter((t) => t.key !== taskKey);
+    pickTask((others[Math.floor(Math.random() * others.length)] || tasks[0]).key);
+  }
+
+  async function check() {
+    const text = sentence.trim();
+    if (!text || loading) return;
+    setLoading(true);
+    const key = task.key;
+    const push = (a: Attempt) => setAttempts((all) => ({ ...all, [key]: [a, ...(all[key] || [])] }));
+    try {
+      const res = await fetch('/api/free-write', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task: task.title, rule: task.rule, sentence: text }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Penilaian gagal');
+      push({ sentence: text, result: data.result });
+      setSentence('');
+    } catch (err) {
+      push({ sentence: text, error: (err as Error).message });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={taskKey}
+          onChange={(e) => pickTask(e.target.value)}
+          className="h-9 max-w-full min-w-0 flex-1 rounded-lg border bg-card px-3 text-sm sm:max-w-md"
+        >
+          {tasks.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.source} — {t.title}
+            </option>
+          ))}
+          <option value={OWN_TOPIC}>✏️ Topik sendiri</option>
+        </select>
+        <Button variant="outline" size="sm" onClick={randomTask} disabled={!tasks.length}>
+          <Shuffle /> Soal acak
+        </Button>
+        <span className="text-xs text-muted-foreground">Tanpa skor — bebas coba sebanyak apa pun.</span>
+      </div>
+
+      <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
+        <p className="text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">Latihan Bebas</span> · {task.source}
+        </p>
+        {task.key === OWN_TOPIC ? (
+          <input
+            value={ownTopic}
+            onChange={(e) => setOwnTopic(e.target.value)}
+            placeholder="Mau nulis tentang apa? mis. pekerjaanku hari ini"
+            className="mt-2 w-full border-b bg-transparent pb-1 text-lg font-bold outline-none placeholder:font-normal placeholder:text-muted-foreground"
+          />
+        ) : (
+          <h3 className="mt-2 text-lg font-bold sm:text-xl">{task.title}</h3>
+        )}
+        {task.rule && <p className="mt-1 text-sm text-muted-foreground">{task.rule}</p>}
+
+        <details className="group mt-4 rounded-lg border px-4 py-3 text-sm">
+          <summary className="cursor-pointer list-none text-muted-foreground select-none hover:text-foreground">
+            <span className="group-open:hidden">Lihat petunjuk</span>
+            <span className="hidden group-open:inline">Petunjuk</span>
+          </summary>
+          <p className="mt-2">{task.hint}</p>
+        </details>
+
+        <label className="mt-4 block text-xs font-medium text-muted-foreground">Kalimatmu</label>
+        <textarea
+          value={sentence}
+          onChange={(e) => setSentence(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              check();
+            }
+          }}
+          rows={2}
+          placeholder="Ketik kalimat dalam bahasa Inggris…"
+          className="mt-1 w-full resize-none rounded-xl border bg-background px-4 py-3 text-base outline-none focus:ring-2 focus:ring-ring/40"
+        />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">Enter nilai · Shift+Enter baris baru</span>
+          <Button onClick={check} disabled={!sentence.trim() || loading}>
+            {loading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {loading ? 'AI menilai…' : 'Nilai kalimatku'}
+          </Button>
+        </div>
+      </div>
+
+      {history.map((a, i) => (
+        <AttemptCard key={history.length - i} attempt={a} latest={i === 0} onUse={(t) => setSentence(t)} />
+      ))}
+
+      {history.length > 0 && tasks.length > 0 && (
+        <Button variant="ghost" className="self-start" onClick={randomTask}>
+          Soal lain <ArrowRight />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boolean; onUse: (t: string) => void }) {
+  const r = attempt.result;
+  if (!r) {
+    return (
+      <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+        “{attempt.sentence}” — {attempt.error}
+      </div>
+    );
+  }
+  const v = VERDICT[r.verdict];
+  const Icon = v.icon;
+  const changed = r.corrected.trim() && r.corrected.trim() !== attempt.sentence.trim();
+  return (
+    <div className={cn('rounded-2xl border bg-card p-5 shadow-xs', !latest && 'opacity-70')}>
+      <div className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold', v.cls)}>
+        <Icon className="size-4" /> {v.label}
+      </div>
+      <p className="mt-3 font-mono text-sm text-muted-foreground">
+        <PenLine className="mr-1 inline size-3.5" />
+        {attempt.sentence}
+      </p>
+      {r.summary && <p className="mt-2 text-sm">{r.summary}</p>}
+
+      {changed && <Line label="Versi benar" text={r.corrected} onUse={onUse} />}
+      {r.natural && r.natural.trim() !== r.corrected.trim() && <Line label="Lebih natural" text={r.natural} onUse={onUse} />}
+
+      {r.points.length > 0 && (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+          {r.points.map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+      )}
+
+      {r.alternatives.length > 0 && (
+        <div className="mt-4">
+          <p className="text-xs font-medium text-muted-foreground">Variasi lain yang juga benar</p>
+          <ul className="mt-1 space-y-1.5">
+            {r.alternatives.map((a, i) => (
+              <li key={i} className="text-sm">
+                <span className="font-medium">{a.en}</span>
+                {a.id && <span className="text-muted-foreground"> — {a.id}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Line({ label, text, onUse }: { label: string; text: string; onUse: (t: string) => void }) {
+  return (
+    <div className="mt-3 flex items-start justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2">
+      <div>
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="font-medium">{text}</p>
+      </div>
+      <Button variant="ghost" size="sm" title="Salin ke kolom untuk diketik ulang" onClick={() => onUse(text)}>
+        <Copy /> Pakai
+      </Button>
+    </div>
+  );
+}

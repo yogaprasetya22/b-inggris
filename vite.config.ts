@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   askAntigravityTutor,
   askGlobalChat,
+  checkFreeSentence,
   parseImageDataUrl,
   isKnownModel,
   listAiModels,
@@ -110,7 +111,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/free-write', '/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -345,6 +346,21 @@ function installApi(middlewares: Middlewares) {
             sendJson(res, 200, { ok: true, ...result });
           } catch (err) {
             sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Gagal memeriksa' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/free-write' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const result = await checkFreeSentence({
+              task: String(incoming.task || ''),
+              rule: String(incoming.rule || ''),
+              sentence: String(incoming.sentence || ''),
+            });
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Penilaian gagal' });
           }
           return;
         }

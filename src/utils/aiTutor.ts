@@ -1995,3 +1995,59 @@ export async function askGlobalChat({
     : [];
   return { reply: String(d.reply || ''), examples, inScope: d.inScope !== false };
 }
+
+export type FreeWriteVerdict = 'benar' | 'kurang_natural' | 'salah';
+export interface FreeWriteResult {
+  verdict: FreeWriteVerdict;
+  summary: string;
+  corrected: string;
+  natural: string;
+  points: string[];
+  alternatives: Array<{ en: string; id: string }>;
+}
+
+/** Latihan Bebas: nilai satu kalimat buatan siswa tanpa skor. Kalimat yang sudah benar tetap dinyatakan benar. */
+export async function checkFreeSentence({
+  task,
+  rule,
+  sentence,
+}: {
+  task: string;
+  rule: string;
+  sentence: string;
+}): Promise<FreeWriteResult> {
+  const s = String(sentence || '').trim().slice(0, 600);
+  if (!s) throw new Error('Kalimat masih kosong');
+  const prompt = [
+    'Kamu tutor bahasa Inggris yang ramah untuk programmer Indonesia (pemula).',
+    'Siswa menulis kalimat bebas. Nilai kalimatnya, TANPA skor.',
+    `Tugas: ${String(task || 'bebas').slice(0, 300)}`,
+    rule ? `Aturan tugas: ${String(rule).slice(0, 300)}` : '',
+    `Kalimat siswa: "${s}"`,
+    'verdict:',
+    '- "benar": grammar benar DAN memenuhi tugas. Kalimat yang benar JANGAN dianggap salah hanya karena ada cara lain.',
+    '- "kurang_natural": grammar benar/hampir benar tapi terdengar kaku, atau belum memenuhi aturan tugas.',
+    '- "salah": ada kesalahan grammar/kata yang jelas keliru (mis. "I name Yoga", kata kerja hilang, tense salah).',
+    '- Huruf kapital, typo ejaan, atau tanda baca saja BUKAN "salah": pakai "kurang_natural" (atau "benar" kalau sisanya sudah tepat).',
+    'summary harus konsisten dengan verdict.',
+    'Jelaskan dalam bahasa Indonesia santai, singkat, semangati siswa.',
+    'Balas HANYA JSON: {"verdict":"benar|kurang_natural|salah","summary":"1-2 kalimat penilaian","corrected":"kalimat yang sudah dibetulkan (sama persis dengan kalimat siswa kalau sudah benar)","natural":"versi yang paling natural dipakai native speaker","points":["poin penjelasan kesalahan / kenapa sudah benar, maks 3"],"alternatives":[{"en":"variasi lain","id":"artinya"}]}',
+    'alternatives 2-3 variasi yang tetap memenuhi tugas.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'free-write');
+  const d = extractJsonObject(result.rawResponse);
+  if (!d) throw new Error('AI tidak memberi penilaian, coba lagi');
+  const verdict: FreeWriteVerdict = ['benar', 'kurang_natural', 'salah'].includes(d.verdict) ? d.verdict : 'kurang_natural';
+  return {
+    verdict,
+    summary: String(d.summary || ''),
+    corrected: String(d.corrected || s),
+    natural: String(d.natural || ''),
+    points: Array.isArray(d.points) ? d.points.map(String).slice(0, 4) : [],
+    alternatives: Array.isArray(d.alternatives)
+      ? d.alternatives.filter((a: any) => a && a.en).slice(0, 3).map((a: any) => ({ en: String(a.en), id: String(a.id || '') }))
+      : [],
+  };
+}
