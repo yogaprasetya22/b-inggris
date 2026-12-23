@@ -1,3 +1,4 @@
+import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -489,6 +490,13 @@ export function QuizTab({
                     answerInputRef.current?.blur();
                   }}
                 />
+                {question.type === 'challenge' && (
+                  <PhraseBank
+                    task={question.prompt}
+                    rule={question.instruction}
+                    onPick={(piece) => onSetTypingText(appendPhrase(typingText, piece))}
+                  />
+                )}
                 <span className="hidden text-xs text-muted-foreground sm:inline">
                   <Kbd>Enter</Kbd> periksa · <Kbd>Enter</Kbd> lagi lanjut · <Kbd>←</Kbd> <Kbd>→</Kbd> pindah soal · <Kbd>/</Kbd> ubah jawaban
                 </span>

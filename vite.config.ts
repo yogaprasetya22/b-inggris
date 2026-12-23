@@ -1,4 +1,4 @@
-import { getDailyPlan, getWeaknesses, recordFreeWrite } from './src/utils/daily.ts';
+import { getDailyPlan, getPhraseBank, getWeaknesses, recordFreeWrite } from './src/utils/daily.ts';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
@@ -112,7 +112,7 @@ function aiRateLimited(key: string): boolean {
   if (aiHits.size > 5000) aiHits.clear();
   return recent.length > AI_LIMIT_PER_MIN;
 }
-const AI_PATHS = new Set(['/api/weakness', '/api/free-write', '/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
+const AI_PATHS = new Set(['/api/phrase-bank', '/api/weakness', '/api/free-write', '/api/global-chat', '/api/review/similar', '/api/wrong-explain', '/api/formula-explain', '/api/word-explain', '/api/ai-ask', '/api/ai-grade', '/api/practice-check', '/api/lesson/new-set']);
 
 // Perintah vite selalu dijalankan dari folder proyek (npm run …)
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -347,6 +347,17 @@ function installApi(middlewares: Middlewares) {
             sendJson(res, 200, { ok: true, ...result });
           } catch (err) {
             sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Gagal memeriksa' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/phrase-bank' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const groups = await getPhraseBank(String(incoming.task || ''), String(incoming.rule || ''));
+            sendJson(res, 200, { ok: true, groups });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Bank kata gagal' });
           }
           return;
         }

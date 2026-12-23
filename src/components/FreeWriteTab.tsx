@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Loader2, PenLine, Shuffle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
 import { FREE_TOPIC_KEY } from '@/components/DailyPlan';
 import { cn } from '@/lib/utils';
 import type { Lesson } from '@/types/dev-english';
@@ -153,6 +154,10 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
           </summary>
           <p className="mt-2">{task.hint}</p>
         </details>
+
+        <div className="mt-3">
+          <PhraseBank task={task.title} rule={task.rule} onPick={(piece) => setSentence((cur) => appendPhrase(cur, piece))} />
+        </div>
 
         <label className="mt-4 block text-xs font-medium text-muted-foreground">Kalimatmu</label>
         <textarea

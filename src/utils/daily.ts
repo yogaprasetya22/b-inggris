@@ -116,3 +116,45 @@ export async function getWeaknesses(studentId: string, refresh = false) {
   setAppState(d, key, value);
   return value;
 }
+
+export interface PhraseGroup {
+  label: string;
+  items: Array<{ en: string; id: string }>;
+}
+
+/** Bank potongan kalimat siap pakai untuk satu tugas menulis. Cache permanen per teks tugas. */
+export async function getPhraseBank(task: string, rule: string): Promise<PhraseGroup[]> {
+  const t = String(task || '').trim().slice(0, 300);
+  if (!t) throw new Error('Tugas kosong');
+  const d = db();
+  const key = `phrases:${t}|${String(rule || '').slice(0, 200)}`;
+  const cached = getAppState<PhraseGroup[] | null>(d, key, null);
+  if (cached?.length) return cached;
+
+  const prompt = [
+    'Kamu tutor bahasa Inggris untuk pemula Indonesia yang BELUM hafal kosakata.',
+    `Tugas menulis siswa: ${t}`,
+    rule ? `Aturan: ${rule}` : '',
+    'Buat bank POTONGAN KALIMAT siap pakai (chunk 2-6 kata, grammar benar, kata sederhana, tense sesuai tugas).',
+    'Kelompokkan sesuai bagian kalimat yang dibutuhkan tugas (mis. "Masalah" dan "Yang kamu lakukan", atau "Salam" dan "Nama").',
+    'Kalau tugas memakai kata sambung (but/and/because), buat kelompok "Penyambung" berisi kata sambung itu + artinya.',
+    '2-3 kelompok, masing-masing 5-7 potongan. Potongan dari kelompok berbeda harus bisa langsung digabung jadi kalimat benar.',
+    'Balas HANYA JSON: {"groups":[{"label":"nama kelompok (Indonesia)","items":[{"en":"potongan Inggris","id":"arti"}]}]}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const data = await runAiJsonPrompt(prompt, 90000);
+  const groups: PhraseGroup[] = Array.isArray(data?.groups)
+    ? data!.groups
+        .filter((g: any) => g && Array.isArray(g.items))
+        .slice(0, 4)
+        .map((g: any) => ({
+          label: String(g.label || ''),
+          items: g.items.filter((i: any) => i && i.en).slice(0, 8).map((i: any) => ({ en: String(i.en), id: String(i.id || '') })),
+        }))
+        .filter((g: PhraseGroup) => g.items.length)
+    : [];
+  if (!groups.length) throw new Error('AI belum memberi bank kata, coba lagi');
+  setAppState(d, key, groups);
+  return groups;
+}
