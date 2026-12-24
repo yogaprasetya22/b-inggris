@@ -1,7 +1,7 @@
 /**
  * Latihan hari ini (target harian) + analisis kelemahan dari jawaban salah.
  */
-import { runInteractiveJson } from './aiTutor.ts';
+import { runAiJsonPrompt, runInteractiveJson } from './aiTutor.ts';
 import { getAppState, getDb, setAppState } from './db.ts';
 import { DEFAULT_THEME, THEMES, type ThemeId } from './themes.ts';
 
@@ -124,11 +124,30 @@ export interface PhraseGroup {
 }
 
 /** Bank potongan kalimat siap pakai untuk satu tugas menulis. Cache permanen per teks tugas. */
-export async function getPhraseBank(task: string, rule: string, theme: ThemeId = DEFAULT_THEME): Promise<PhraseGroup[]> {
-  const t = String(task || '').trim().slice(0, 300);
+const phraseKey = (task: string, rule: string, theme: ThemeId) =>
+  `phrases:${theme === DEFAULT_THEME ? '' : `${theme}:`}${task}|${String(rule || '').slice(0, 200)}`;
+
+/** Tab Latihan mengirim prompt utuh, tab Bebas tanpa awalan "Latihan bebas:" → satu kunci cache untuk keduanya */
+const normalizeTask = (task: string) => String(task || '').trim().replace(/^latihan bebas:\s*/i, '').slice(0, 300);
+
+export function hasPhraseBank(task: string, rule: string, theme: ThemeId = DEFAULT_THEME): boolean {
+  return getAppState(db(), phraseKey(normalizeTask(task), rule, theme), null) != null;
+}
+
+/**
+ * `background` = dibuat sebelum dibutuhkan (stok soal / backfill): pakai worker pembuat soal,
+ * supaya worker tutor tetap bebas untuk siswa yang sedang menunggu.
+ */
+export async function getPhraseBank(
+  task: string,
+  rule: string,
+  theme: ThemeId = DEFAULT_THEME,
+  background = false
+): Promise<PhraseGroup[]> {
+  const t = normalizeTask(task);
   if (!t) throw new Error('Tugas kosong');
   const d = db();
-  const key = `phrases:${theme === DEFAULT_THEME ? '' : `${theme}:`}${t}|${String(rule || '').slice(0, 200)}`;
+  const key = phraseKey(t, rule, theme);
   const cached = getAppState<PhraseGroup[] | null>(d, key, null);
   if (cached?.length) return cached;
 
@@ -145,7 +164,7 @@ export async function getPhraseBank(task: string, rule: string, theme: ThemeId =
   ]
     .filter(Boolean)
     .join('\n');
-  const data = await runInteractiveJson(prompt, 'phrase-bank');
+  const data = background ? await runAiJsonPrompt(prompt, 90000) : await runInteractiveJson(prompt, 'phrase-bank');
   const groups: PhraseGroup[] = Array.isArray(data?.groups)
     ? data!.groups
         .filter((g: any) => g && Array.isArray(g.items))

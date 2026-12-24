@@ -19,6 +19,7 @@ import {
   validateQuestionSet,
 } from './questionValidator.ts';
 import { DEFAULT_THEME, parseTheme, THEMES, type ThemeId } from './themes.ts';
+import { getPhraseBank, hasPhraseBank } from './daily.ts';
 
 type SqlRow = Record<string, any>;
 
@@ -268,7 +269,54 @@ function insertSet(
     const id = `s${setId}-q${i + 1}`;
     insertQ.run(id, setId, lessonId, i + 1, JSON.stringify({ ...q, id }));
   });
+  queuePhraseBanks(questions, theme);
   return setId;
+}
+
+// Bank kata untuk soal latihan bebas dibuat begitu set soal dibuat, satu per satu di latar belakang
+const phraseQueue: Array<{ task: string; rule: string; theme: ThemeId }> = [];
+let phraseWorking = false;
+
+export function queuePhraseBanks(questions: Question[], theme: ThemeId): void {
+  if (process.env.AI_SET_GENERATION === 'off') return;
+  for (const q of questions) {
+    if (q.type === 'challenge' && !hasPhraseBank(q.prompt, q.instruction, theme)) {
+      phraseQueue.push({ task: q.prompt, rule: q.instruction, theme });
+    }
+  }
+  void drainPhraseQueue();
+}
+
+async function drainPhraseQueue(): Promise<void> {
+  if (phraseWorking) return;
+  phraseWorking = true;
+  try {
+    for (let job = phraseQueue.shift(); job; job = phraseQueue.shift()) {
+      if (hasPhraseBank(job.task, job.rule, job.theme)) continue;
+      await getPhraseBank(job.task, job.rule, job.theme, true).catch((err) =>
+        console.warn(`[bank-kata] gagal: ${(err as Error).message}`)
+      );
+    }
+  } finally {
+    phraseWorking = false;
+  }
+}
+
+/** Isi bank kata untuk semua soal latihan bebas yang sudah ada (migrasi sekali jalan, aman diulang). */
+export function backfillPhraseBanks(): number {
+  const rows = getDb()
+    .prepare(
+      `SELECT sq.question_json, qs.theme FROM set_questions sq JOIN question_sets qs ON qs.id = sq.set_id
+       WHERE json_extract(sq.question_json, '$.type') = 'challenge'
+       ORDER BY qs.assigned_to IS NULL, qs.id DESC`
+    )
+    .all() as SqlRow[];
+  const before = phraseQueue.length;
+  for (const r of rows) {
+    const q = parseJsonSafe<Question | null>(r.question_json, null);
+    if (q) queuePhraseBanks([q], parseTheme(r.theme));
+  }
+  return phraseQueue.length - before;
 }
 
 /** Ambil soal buatan tangan sesuai komposisi, dengan ID baru supaya tidak bentrok antar siswa */
@@ -729,6 +777,10 @@ function purgeOutdatedStock(db: DatabaseSync): void {
 export function startStockFiller(): void {
   if (fillerTimer || process.env.AI_SET_GENERATION === 'off') return;
   purgeOutdatedStock(getDb());
+  setTimeout(() => {
+    const n = backfillPhraseBanks();
+    if (n) console.log(`[bank-kata] ${n} soal latihan bebas diantrekan`);
+  }, 10_000);
   fillerTimer = setInterval(() => void fillOnce(), FILLER_INTERVAL_MS);
   setTimeout(() => void fillOnce(), 3_000);
 }
