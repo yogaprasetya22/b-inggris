@@ -67,12 +67,12 @@ export function Topbar({
 
   return (
     <header
-      className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b bg-card/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xs transition-transform duration-200 sm:px-6 sm:pt-3 ${
+      className={`sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-3 min-[1360px]:flex-nowrap gap-y-2 border-b bg-card/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-xs transition-transform duration-200 sm:px-6 sm:pt-3 ${
         hidden ? '-translate-y-full' : 'translate-y-0'
       }`}
     >
       {/* min-w-0 + flex-1: judul boleh menyusut supaya halaman tidak melebar di HP */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-none">
+      <div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-none min-[1360px]:min-w-28 min-[1360px]:flex-1">
         <Button
           type="button"
           variant="outline"
@@ -84,11 +84,11 @@ export function Topbar({
           <Menu className="size-4" />
         </Button>
         <div className="min-w-0">
-          <h1 className="text-base font-semibold text-foreground">
+          <h1 className="text-base font-semibold whitespace-nowrap text-foreground">
             {appTitle}
           </h1>
           {appSubtitle && (
-            <p className="hidden truncate text-xs text-muted-foreground sm:block sm:text-sm">{appSubtitle}</p>
+            <p className="hidden truncate text-sm text-muted-foreground min-[1800px]:block">{appSubtitle}</p>
           )}
         </div>
         <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums sm:hidden">
@@ -96,12 +96,12 @@ export function Topbar({
         </span>
       </div>
 
-      <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+      <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap min-[1360px]:shrink-0 min-[1360px]:flex-nowrap">
         <div
           className="hidden items-center gap-2 px-2 sm:flex"
           title="Progres pertemuan selesai"
         >
-          <span className="text-xs font-medium text-muted-foreground">Progres</span>
+          <span className="hidden text-xs font-medium text-muted-foreground min-[1800px]:inline">Progres</span>
           <Progress value={pct} className="h-1.5 w-20" />
           <span className="font-mono text-xs text-foreground tabular-nums">
             {completedCount}/{totalLessons}
@@ -114,7 +114,7 @@ export function Topbar({
           <ModelPicker />
         </div>
 
-        <span className="hidden px-2 font-mono text-xs text-muted-foreground tabular-nums sm:inline">{xp} XP</span>
+        <span className="hidden px-2 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums min-[1800px]:inline">{xp} XP</span>
 
         <Button
           type="button"
@@ -138,7 +138,7 @@ export function Topbar({
           onClick={onOpenHandbook}
         >
           <BookOpen className="size-4 text-muted-foreground" />
-          <span>Buku Saku</span>
+          <span className="hidden min-[1800px]:inline">Buku Saku</span>
         </Button>
 
         <Button
@@ -163,7 +163,7 @@ export function Topbar({
           onClick={onToggleFocusMode}
         >
           {focusMode ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
-          <span>{focusMode ? 'Tampilkan panel' : 'Mode fokus'}</span>
+          <span className="hidden min-[1800px]:inline">{focusMode ? 'Tampilkan panel' : 'Mode fokus'}</span>
         </Button>
 
         <Button

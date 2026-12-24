@@ -21,7 +21,7 @@ export function ThemePicker({ theme, onChange }: { theme: ThemeId; onChange: (t:
             setBusy(false);
           }
         }}
-        className="h-9 rounded-lg border bg-card px-3 text-sm disabled:opacity-60 data-[busy=true]:pl-8"
+        className="h-8 rounded-lg border bg-card px-2 text-xs disabled:opacity-60 data-[busy=true]:pl-8"
         data-busy={busy}
       >
         {(Object.keys(THEMES) as ThemeId[]).map((id) => (
