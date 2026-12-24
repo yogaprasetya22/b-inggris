@@ -8,7 +8,18 @@ interface Group {
 }
 
 /** Bank potongan kalimat: tertutup dulu (coba ingat sendiri), klik potongan = tambah ke jawaban. */
-export function PhraseBank({ task, rule, onPick }: { task: string; rule?: string; onPick: (text: string) => void }) {
+export function PhraseBank({
+  task,
+  rule,
+  onPick,
+  collapseKey,
+}: {
+  task: string;
+  rule?: string;
+  onPick: (text: string) => void;
+  /** Berubah = bank kata ditutup (mis. setelah jawaban dikirim) */
+  collapseKey?: number;
+}) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; groups: Group[]; error?: string }>({
     status: 'idle',
@@ -23,6 +34,8 @@ export function PhraseBank({ task, rule, onPick }: { task: string; rule?: string
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task, rule]);
+
+  useEffect(() => setOpen(false), [collapseKey]);
 
   function load() {
     setState({ status: 'loading', groups: [] });

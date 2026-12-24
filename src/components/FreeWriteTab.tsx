@@ -64,6 +64,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
   const [ownTopic, setOwnTopic] = useState(initialTopic);
   const [sentence, setSentence] = useState('');
   const [loading, setLoading] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
   const [attempts, setAttempts] = useState<Record<string, Attempt[]>>({});
 
   const task: Task =
@@ -90,6 +91,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
   async function check() {
     const text = sentence.trim();
     if (!text || loading) return;
+    setSubmitCount((n) => n + 1);
     setLoading(true);
     const key = task.key;
     const push = (a: Attempt) => setAttempts((all) => ({ ...all, [key]: [a, ...(all[key] || [])] }));
@@ -156,7 +158,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         </details>
 
         <div className="mt-3">
-          <PhraseBank task={task.title} rule={task.rule} onPick={(piece) => setSentence((cur) => appendPhrase(cur, piece))} />
+          <PhraseBank task={task.title} rule={task.rule} collapseKey={submitCount} onPick={(piece) => setSentence((cur) => appendPhrase(cur, piece))} />
         </div>
 
         <label className="mt-4 block text-xs font-medium text-muted-foreground">Kalimatmu</label>

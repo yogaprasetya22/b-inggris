@@ -148,6 +148,7 @@ export function QuizTab({
   const lessonPassed = Boolean(lesson.passed) || (allAnswered && gradingCount === 0 && scorePct >= PASS_PERCENT);
   const firstWrongIdx = questions.findIndex((q) => lessonProgress?.answers?.[q.id] && !lessonProgress.answers[q.id].passed);
   const [newSetLoading, setNewSetLoading] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
   const [newSetError, setNewSetError] = useState('');
 
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
@@ -484,7 +485,9 @@ export function QuizTab({
                   onValueChange={onSetTypingText}
                   placeholder="Ketik jawaban dalam bahasa Inggris"
                   submitLabel="Periksa jawaban"
+                  loading={aiGrading[question.id] === 'pending' || aiLoading}
                   onSubmit={() => {
+                    setSubmitCount((n) => n + 1);
                     onCheckAnswer();
                     // Keluar dari kolom supaya ← → / Enter langsung bisa dipakai pindah soal
                     answerInputRef.current?.blur();
@@ -494,6 +497,7 @@ export function QuizTab({
                   <PhraseBank
                     task={question.prompt}
                     rule={question.instruction}
+                    collapseKey={submitCount}
                     onPick={(piece) => onSetTypingText(appendPhrase(typingText, piece))}
                   />
                 )}
