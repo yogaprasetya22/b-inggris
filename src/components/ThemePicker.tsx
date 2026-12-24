@@ -20,7 +20,7 @@ export function ThemePicker({ status, onChange }: { status: ThemeStatus; onChang
   if (status.locked) {
     return (
       <span
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs whitespace-nowrap text-muted-foreground"
+        className="hidden h-8 items-center gap-1.5 rounded-lg border px-2 text-xs whitespace-nowrap text-muted-foreground sm:inline-flex"
         title={status.reason}
       >
         <Lock className="size-3.5" /> Tema: {THEMES[status.theme].label}
@@ -42,7 +42,7 @@ export function ThemePicker({ status, onChange }: { status: ThemeStatus; onChang
           setBusy(false);
         }
       }}
-      className="h-8 rounded-lg border bg-card px-2 text-xs disabled:opacity-60"
+      className="hidden h-8 rounded-lg border bg-card px-2 text-xs disabled:opacity-60 sm:block"
     >
       {IDS.map((id) => (
         <option key={id} value={id}>

@@ -116,7 +116,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         <select
           value={taskKey}
           onChange={(e) => pickTask(e.target.value)}
-          className="h-9 max-w-full min-w-0 flex-1 rounded-lg border bg-card px-3 text-sm sm:max-w-md"
+          className="h-10 w-full min-w-0 rounded-lg border bg-card px-3 text-sm sm:h-9 sm:w-auto sm:max-w-md sm:flex-1"
         >
           {tasks.map((t) => (
             <option key={t.key} value={t.key}>
@@ -128,7 +128,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         <Button variant="outline" size="sm" onClick={randomTask} disabled={!tasks.length}>
           <Shuffle /> Soal acak
         </Button>
-        <span className="text-xs text-muted-foreground">Tanpa skor, coba sebanyak apa pun</span>
+        <span className="hidden text-xs text-muted-foreground sm:inline">Tanpa skor, coba sebanyak apa pun</span>
       </div>
 
       <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
@@ -174,8 +174,8 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
           className="mt-1 w-full resize-none rounded-xl border bg-background px-4 py-3 text-base outline-none focus:ring-2 focus:ring-ring/40"
         />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">Enter nilai · Shift+Enter baris baru</span>
-          <Button onClick={check} disabled={!sentence.trim() || loading}>
+          <span className="hidden text-xs text-muted-foreground sm:inline">Enter nilai · Shift+Enter baris baru</span>
+          <Button onClick={check} disabled={!sentence.trim() || loading} className="w-full sm:w-auto">
             {loading && <Loader2 className="animate-spin" />}
             {loading ? 'AI menilai…' : 'Nilai kalimatku'}
           </Button>

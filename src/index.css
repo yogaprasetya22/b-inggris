@@ -206,3 +206,13 @@ textarea {
     visibility: hidden;
   }
 }
+
+/* HP: iOS/Android memperbesar layar kalau kolom isian di bawah 16px. Jaga 16px supaya tidak zoom sendiri. */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
+}

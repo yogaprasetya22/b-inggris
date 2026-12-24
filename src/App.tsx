@@ -116,7 +116,7 @@ export function App() {
           </aside>
         )}
 
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 pb-24 lg:pb-0">
           <div className="mb-4 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
             <div className="text-xs font-semibold text-primary">
               {store.currentLesson.week}
@@ -132,14 +132,14 @@ export function App() {
           <DailyPlan refreshKey={`${store.activeTab}:${reviewDue}`} onOpenTab={store.setActiveTab} />
 
           <Tabs value={store.activeTab} onValueChange={store.setActiveTab} className="w-full">
-            <TabsList className="mb-4 grid h-11 group-data-horizontal/tabs:h-11 w-full grid-cols-6 items-center gap-1 rounded-xl border bg-card p-1 shadow-xs sm:flex sm:w-fit sm:justify-start">
-              <TabsTrigger value="theory" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+            <TabsList className="mb-4 flex h-11 group-data-horizontal/tabs:h-11 w-full items-center justify-start gap-1 overflow-x-auto rounded-xl border bg-card p-1 shadow-xs [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
+              <TabsTrigger value="theory" className="h-full flex-none shrink-0 px-2 py-0 text-sm font-medium sm:px-4">
                 Materi
               </TabsTrigger>
-              <TabsTrigger value="quiz" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+              <TabsTrigger value="quiz" className="h-full flex-none shrink-0 px-2 py-0 text-sm font-medium sm:px-4">
                 Latihan
               </TabsTrigger>
-              <TabsTrigger value="review" className="h-full gap-1.5 px-2 py-0 text-sm font-medium sm:px-4">
+              <TabsTrigger value="review" className="h-full flex-none shrink-0 gap-1.5 px-2 py-0 text-sm font-medium sm:px-4">
                 Ulang
                 {reviewDue > 0 && (
                   <span className="rounded-full bg-amber-500 px-1.5 text-[11px] leading-4 font-semibold text-white tabular-nums">
@@ -147,14 +147,14 @@ export function App() {
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="free" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+              <TabsTrigger value="free" className="h-full flex-none shrink-0 px-2 py-0 text-sm font-medium sm:px-4">
                 Bebas
               </TabsTrigger>
-              <TabsTrigger value="method" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+              <TabsTrigger value="method" className="h-full flex-none shrink-0 px-2 py-0 text-sm font-medium sm:px-4">
                 <span className="sm:hidden">Metode</span>
                 <span className="hidden sm:inline">Metode Belajar</span>
               </TabsTrigger>
-              <TabsTrigger value="report" className="h-full px-2 py-0 text-sm font-medium sm:px-4">
+              <TabsTrigger value="report" className="h-full flex-none shrink-0 px-2 py-0 text-sm font-medium sm:px-4">
                 Rapor
               </TabsTrigger>
             </TabsList>
