@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Copy, Loader2, Shuffle, TriangleAlert, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
+import { Composer } from '@/components/ui/composer';
+import { Disclosure } from '@/components/ui/disclosure';
 import { useScrollToResult } from '@/hooks/useScrollToResult';
 import { FREE_TOPIC_KEY } from '@/components/DailyPlan';
 import { cn } from '@/lib/utils';
@@ -151,39 +153,25 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         )}
         {task.rule && <p className="mt-1 text-sm text-muted-foreground">{task.rule}</p>}
 
-        <details className="group mt-4 rounded-lg border px-4 py-3 text-sm">
-          <summary className="cursor-pointer list-none text-muted-foreground select-none hover:text-foreground">
-            <span className="group-open:hidden">Lihat petunjuk</span>
-            <span className="hidden group-open:inline">Petunjuk</span>
-          </summary>
+        <Disclosure key={task.key} className="mt-4" collapseKey={submitCount} closedLabel="Lihat petunjuk" openLabel="Petunjuk">
           <p className="mt-2">{task.hint}</p>
-        </details>
+        </Disclosure>
 
         <div className="mt-3">
           <PhraseBank task={task.title} rule={task.rule} collapseKey={submitCount} onPick={(piece) => setSentence((cur) => appendPhrase(cur, piece))} />
         </div>
 
         <label className="mt-4 block text-xs font-medium text-muted-foreground">Kalimatmu</label>
-        <textarea
+        <Composer
+          className="mt-1"
           value={sentence}
-          onChange={(e) => setSentence(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              check();
-            }
-          }}
-          rows={2}
+          onValueChange={setSentence}
+          onSubmit={check}
+          loading={loading}
+          submitLabel="Nilai kalimatku"
           placeholder="Ketik kalimat dalam bahasa Inggris…"
-          className="mt-1 w-full resize-none rounded-xl border bg-background px-4 py-3 text-base outline-none focus:ring-2 focus:ring-ring/40"
+          aria-label="Kalimatmu"
         />
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="hidden text-xs text-muted-foreground sm:inline">Enter nilai · Shift+Enter baris baru</span>
-          <Button onClick={check} disabled={!sentence.trim() || loading} className="w-full sm:w-auto">
-            {loading && <Loader2 className="animate-spin" />}
-            {loading ? 'AI menilai…' : 'Nilai kalimatku'}
-          </Button>
-        </div>
       </div>
 
       <div ref={resultRef} className="scroll-mt-32" />

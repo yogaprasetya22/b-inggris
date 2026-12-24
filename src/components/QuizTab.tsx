@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Composer } from '@/components/ui/composer';
 import { AiTutorPanel } from '@/components/AiTutorPanel';
 import { QuizFeedback } from '@/components/QuizFeedback';
+import { Disclosure } from '@/components/ui/disclosure';
 import { useScrollToResult } from '@/hooks/useScrollToResult';
 import type { AiMode } from '@/hooks/useDevEnglishStore.ts';
 import { cn } from '@/lib/utils';
@@ -390,13 +391,9 @@ export function QuizTab({
             <p className="text-sm text-muted-foreground">{hideAnswerInInstruction(question)}</p>
           </div>
 
-          <details className="group rounded-lg border px-4 py-3 text-sm">
-            <summary className="cursor-pointer list-none text-muted-foreground transition-colors select-none hover:text-foreground">
-              <span className="group-open:hidden">Lihat petunjuk</span>
-              <span className="hidden group-open:inline">Petunjuk</span>
-            </summary>
+          <Disclosure key={question.id} collapseKey={submitCount} closedLabel="Lihat petunjuk" openLabel="Petunjuk">
             <p className="mt-2 text-foreground">{question.hint}</p>
-          </details>
+          </Disclosure>
 
           {question.type === 'mcq' && (
             <div className="flex flex-col gap-3">

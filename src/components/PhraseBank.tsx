@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Volume2 } from 'lucide-react';
+import { Disclosure } from '@/components/ui/disclosure';
 import { speakEnglish } from '@/utils/dom';
 
 interface Group {
@@ -18,9 +19,8 @@ export function PhraseBank({
   rule?: string;
   onPick: (text: string) => void;
   /** Berubah = bank kata ditutup (mis. setelah jawaban dikirim) */
-  collapseKey?: number;
+  collapseKey?: unknown;
 }) {
-  const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; groups: Group[]; error?: string }>({
     status: 'idle',
     groups: [],
@@ -28,14 +28,11 @@ export function PhraseBank({
 
   // Disiapkan diam-diam begitu soal tampil, supaya saat dibuka sudah siap (hasil disimpan server per soal)
   useEffect(() => {
-    setOpen(false);
     if (task.trim().length < 8) return setState({ status: 'idle', groups: [] });
     const t = setTimeout(load, 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task, rule]);
-
-  useEffect(() => setOpen(false), [collapseKey]);
 
   function load() {
     setState({ status: 'loading', groups: [] });
@@ -53,19 +50,13 @@ export function PhraseBank({
   }
 
   return (
-    <details
-      className="group rounded-lg border px-4 py-3 text-sm"
-      open={open}
-      onToggle={(e) => {
-        const isOpen = (e.target as HTMLDetailsElement).open;
-        setOpen(isOpen);
-        if (isOpen && state.status === 'idle') load();
-      }}
+    <Disclosure
+      key={task}
+      collapseKey={collapseKey}
+      closedLabel="Belum tahu kata-katanya? Buka bank kata"
+      openLabel="Bank kata · klik untuk menambah ke jawaban"
+      onOpen={() => state.status === 'idle' && load()}
     >
-      <summary className="cursor-pointer list-none text-muted-foreground select-none hover:text-foreground">
-        <span className="group-open:hidden">Belum tahu kata-katanya? Buka bank kata</span>
-        <span className="hidden group-open:inline">Bank kata · klik untuk menambah ke jawaban</span>
-      </summary>
       {state.status === 'loading' && (
         <p className="mt-2 flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> AI menyiapkan potongan kalimat…
@@ -107,7 +98,7 @@ export function PhraseBank({
           </div>
         </div>
       ))}
-    </details>
+    </Disclosure>
   );
 }
 
