@@ -149,6 +149,13 @@ export function QuizTab({
   const firstWrongIdx = questions.findIndex((q) => lessonProgress?.answers?.[q.id] && !lessonProgress.answers[q.id].passed);
   const [newSetLoading, setNewSetLoading] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  // Setelah kirim, gulir ke hasil penilaian
+  useEffect(() => {
+    if (!submitCount) return;
+    const t = setTimeout(() => feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    return () => clearTimeout(t);
+  }, [submitCount]);
   const [newSetError, setNewSetError] = useState('');
 
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
@@ -569,6 +576,7 @@ export function QuizTab({
             </div>
           )}
 
+          <div ref={feedbackRef} className="scroll-mt-32" />
           <QuizFeedback
             lessonId={lesson.id}
             question={question}
