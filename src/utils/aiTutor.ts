@@ -1974,7 +1974,7 @@ export async function askGlobalChat({
     'Kalau siswa bertanya "kenapa pakai X", jelaskan ATURANnya, bandingkan dengan pilihan yang salah, lalu beri pola rumus.',
     'Pertanyaan pendek seperti "lagi", "contoh lain", "maksudnya?" merujuk ke percakapan sebelumnya.',
     'Format reply: markdown ringkas. Pakai **tebal** untuk kata kunci, daftar bernomor untuk langkah, `kode` untuk rumus.',
-    'Jangan bertele-tele: maksimal ~200 kata kecuali siswa minta detail.',
+    'Jangan bertele-tele: maksimal ~200 kata kecuali siswa minta detail. Jangan pakai emoji.',
     lessonTitle ? `Siswa sedang belajar: ${lessonTitle}.` : '',
     recent ? `\nPercakapan sebelumnya:\n${recent}` : '',
     `\nPertanyaan siswa sekarang: ${q}`,
@@ -2037,7 +2037,7 @@ export async function checkFreeSentence({
     '- "salah": ada kesalahan grammar/kata yang jelas keliru (mis. "I name Yoga", kata kerja hilang, tense salah).',
     '- Huruf kapital, typo ejaan, atau tanda baca saja BUKAN "salah": pakai "kurang_natural" (atau "benar" kalau sisanya sudah tepat).',
     'summary harus konsisten dengan verdict.',
-    'Jelaskan dalam bahasa Indonesia santai, singkat, semangati siswa.',
+    'Jelaskan dalam bahasa Indonesia santai, singkat, semangati siswa. Jangan pakai emoji.',
     'Balas HANYA JSON: {"verdict":"benar|kurang_natural|salah","summary":"1-2 kalimat penilaian","corrected":"kalimat yang sudah dibetulkan (sama persis dengan kalimat siswa kalau sudah benar)","natural":"versi yang paling natural dipakai native speaker","points":["poin penjelasan kesalahan / kenapa sudah benar, maks 3"],"alternatives":[{"en":"variasi lain","id":"artinya"}]}',
     'alternatives 2-3 variasi yang tetap memenuhi tugas.',
   ]

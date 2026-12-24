@@ -224,7 +224,7 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
       <div className="flex flex-col gap-4">
         <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
           <h3 className="text-lg font-semibold tracking-tight">
-            {finished && weekly ? `Ulangan ${weekly.split('•')[0].trim()} selesai` : finished ? 'Latihan hari ini selesai' : 'Latihan hari ini'}
+            {finished && weekly ? `Ulangan ${weekly.split('•')[0].trim()} selesai` : finished ? 'Ulang kesalahan selesai' : 'Ulang kesalahan'}
           </h3>
           <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
             {finished && weekly
@@ -556,7 +556,7 @@ function WeeklyBreakdown({ firstTry }: { firstTry: Record<string, { lesson: stri
                 style={{ width: `${pct * 100}%` }}
               />
             </div>
-            {pct < 0.8 && <p className="mt-1 text-xs text-muted-foreground">Mulai lupa — buka lagi Materi pertemuan ini.</p>}
+            {pct < 0.8 && <p className="mt-1 text-xs text-muted-foreground">Mulai lupa, buka lagi Materi pertemuan ini</p>}
           </div>
         );
       })}

@@ -2,7 +2,6 @@
 export const THEMES = {
   programmer: {
     label: 'Programmer',
-    emoji: '💻',
     audience: 'programmer pemula Indonesia',
     world: 'dunia kerja programmer (coding, bug, tim IT)',
     scenarios: [
@@ -13,7 +12,6 @@ export const THEMES = {
   },
   daily: {
     label: 'Sehari-hari',
-    emoji: '🏠',
     audience: 'pemula Indonesia untuk percakapan sehari-hari',
     world: 'kehidupan sehari-hari (rumah, keluarga, teman, makan, belanja, hobi)',
     scenarios: [
@@ -24,7 +22,6 @@ export const THEMES = {
   },
   travel: {
     label: 'Traveling',
-    emoji: '✈️',
     audience: 'pemula Indonesia yang akan traveling ke luar negeri',
     world: 'perjalanan (bandara, hotel, transportasi, tanya jalan, wisata)',
     scenarios: [
@@ -35,7 +32,6 @@ export const THEMES = {
   },
   office: {
     label: 'Kerja kantor',
-    emoji: '💼',
     audience: 'karyawan kantor pemula Indonesia',
     world: 'kantor umum non-IT (meeting, email, klien, laporan, atasan)',
     scenarios: [
@@ -46,7 +42,6 @@ export const THEMES = {
   },
   school: {
     label: 'Sekolah & kuliah',
-    emoji: '🎓',
     audience: 'pelajar dan mahasiswa pemula Indonesia',
     world: 'sekolah dan kampus (kelas, tugas, ujian, teman, organisasi)',
     scenarios: [

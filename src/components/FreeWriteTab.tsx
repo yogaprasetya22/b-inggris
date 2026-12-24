@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Copy, Loader2, PenLine, Shuffle, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Loader2, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
 import { FREE_TOPIC_KEY } from '@/components/DailyPlan';
@@ -123,12 +123,12 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
               {t.source} — {t.title}
             </option>
           ))}
-          <option value={OWN_TOPIC}>✏️ Topik sendiri</option>
+          <option value={OWN_TOPIC}>Topik sendiri</option>
         </select>
         <Button variant="outline" size="sm" onClick={randomTask} disabled={!tasks.length}>
           <Shuffle /> Soal acak
         </Button>
-        <span className="text-xs text-muted-foreground">Tanpa skor — bebas coba sebanyak apa pun.</span>
+        <span className="text-xs text-muted-foreground">Tanpa skor, coba sebanyak apa pun</span>
       </div>
 
       <div className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
@@ -176,7 +176,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">Enter nilai · Shift+Enter baris baru</span>
           <Button onClick={check} disabled={!sentence.trim() || loading}>
-            {loading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {loading && <Loader2 className="animate-spin" />}
             {loading ? 'AI menilai…' : 'Nilai kalimatku'}
           </Button>
         </div>
@@ -200,7 +200,7 @@ function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boo
   if (!r) {
     return (
       <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
-        “{attempt.sentence}” — {attempt.error}
+        “{attempt.sentence}”: {attempt.error}
       </div>
     );
   }
@@ -213,7 +213,6 @@ function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boo
         <Icon className="size-4" /> {v.label}
       </div>
       <p className="mt-3 font-mono text-sm text-muted-foreground">
-        <PenLine className="mr-1 inline size-3.5" />
         {attempt.sentence}
       </p>
       {r.summary && <p className="mt-2 text-sm">{r.summary}</p>}
@@ -236,7 +235,7 @@ function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boo
             {r.alternatives.map((a, i) => (
               <li key={i} className="text-sm">
                 <span className="font-medium">{a.en}</span>
-                {a.id && <span className="text-muted-foreground"> — {a.id}</span>}
+                {a.id && <span className="text-muted-foreground"> · {a.id}</span>}
               </li>
             ))}
           </ul>

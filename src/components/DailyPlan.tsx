@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronRight, Loader2, RefreshCw, Target, TrendingDown } from 'lucide-react';
+import { Check, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -41,9 +41,9 @@ export function DailyPlan({ refreshKey, onOpenTab }: { refreshKey: unknown; onOp
     <div className="mb-4 rounded-2xl border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold">
-          <Target className="size-4 text-primary" /> Latihan hari ini
+          Latihan hari ini
           <span className="font-normal text-muted-foreground">
-            {finished}/{steps.length} {next ? '· ±10 menit' : '· selesai, mantap! 🎉'}
+            {finished}/{steps.length} {next ? '· ±10 menit' : '· selesai untuk hari ini'}
           </span>
         </p>
         {next && (
@@ -108,7 +108,7 @@ export function WeaknessCard({ onPractice }: { onPractice: (task: string) => voi
     <div className="mb-4 rounded-2xl border bg-card p-5 shadow-xs">
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 font-semibold">
-          <TrendingDown className="size-4 text-rose-500" /> Kelemahanmu sekarang
+          Kelemahanmu sekarang
         </p>
         <Button variant="ghost" size="sm" onClick={() => load(true)} disabled={state.status === 'loading'}>
           {state.status === 'loading' ? <Loader2 className="animate-spin" /> : <RefreshCw />} Analisis ulang
@@ -117,7 +117,7 @@ export function WeaknessCard({ onPractice }: { onPractice: (task: string) => voi
       {state.status === 'loading' && <p className="mt-3 text-sm text-muted-foreground">AI sedang membaca jawaban salahmu…</p>}
       {state.status === 'error' && <p className="mt-3 text-sm text-rose-600">{state.error}</p>}
       {state.status === 'done' && !state.items.length && (
-        <p className="mt-3 text-sm text-muted-foreground">Belum cukup data. Kerjakan beberapa soal dulu ya.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Belum cukup data. Kerjakan beberapa soal dulu.</p>
       )}
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {state.items.map((w, i) => (

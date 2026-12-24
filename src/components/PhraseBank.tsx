@@ -47,7 +47,7 @@ export function PhraseBank({ task, rule, onPick }: { task: string; rule?: string
     >
       <summary className="cursor-pointer list-none text-muted-foreground select-none hover:text-foreground">
         <span className="group-open:hidden">Belum tahu kata-katanya? Buka bank kata</span>
-        <span className="hidden group-open:inline">Bank kata — klik untuk menambah ke jawaban</span>
+        <span className="hidden group-open:inline">Bank kata · klik untuk menambah ke jawaban</span>
       </summary>
       {state.status === 'loading' && (
         <p className="mt-2 flex items-center gap-2 text-muted-foreground">

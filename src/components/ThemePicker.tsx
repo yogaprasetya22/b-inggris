@@ -26,7 +26,7 @@ export function ThemePicker({ theme, onChange }: { theme: ThemeId; onChange: (t:
       >
         {(Object.keys(THEMES) as ThemeId[]).map((id) => (
           <option key={id} value={id}>
-            {THEMES[id].emoji} {busy && id === theme ? 'Menyiapkan soal…' : `Tema: ${THEMES[id].label}`}
+            {busy && id === theme ? 'Menyiapkan soal…' : `Tema: ${THEMES[id].label}`}
           </option>
         ))}
       </select>
