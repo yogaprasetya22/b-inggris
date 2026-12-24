@@ -6,6 +6,7 @@ import { WrongAnswerExplain } from '@/components/WrongAnswerExplain';
 import { cn } from '@/lib/utils';
 import type { AiThreadExample, GradeResult, Question } from '@/types/dev-english.ts';
 import { gradeAnswer } from '@/utils/grader.ts';
+import { useScrollToResult } from '@/hooks/useScrollToResult';
 
 interface ReviewCard {
   questionId: string;
@@ -63,6 +64,7 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
   const [answer, setAnswer] = useState('');
   const [lego, setLego] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<GradeResult | null>(null);
+  const feedbackRef = useScrollToResult(feedback);
   const [lastResult, setLastResult] = useState<{ days?: number | null; mastered?: boolean } | null>(null);
   const [stats, setStats] = useState({ right: 0, wrong: 0 });
   const [error, setError] = useState('');
@@ -432,6 +434,7 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
         )}
       </div>
 
+      <div ref={feedbackRef} className="scroll-mt-32" />
       {feedback && (
         <div
           className={cn(

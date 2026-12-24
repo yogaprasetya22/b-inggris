@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Loader2, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
+import { useScrollToResult } from '@/hooks/useScrollToResult';
 import { FREE_TOPIC_KEY } from '@/components/DailyPlan';
 import { cn } from '@/lib/utils';
 import type { Lesson } from '@/types/dev-english';
@@ -66,6 +67,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
   const [loading, setLoading] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
   const [attempts, setAttempts] = useState<Record<string, Attempt[]>>({});
+  const resultRef = useScrollToResult(attempts);
 
   const task: Task =
     tasks.find((t) => t.key === taskKey) || {
@@ -184,6 +186,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
         </div>
       </div>
 
+      <div ref={resultRef} className="scroll-mt-32" />
       {history.map((a, i) => (
         <AttemptCard key={history.length - i} attempt={a} latest={i === 0} onUse={(t) => setSentence(t)} />
       ))}

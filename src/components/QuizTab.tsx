@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Composer } from '@/components/ui/composer';
 import { AiTutorPanel } from '@/components/AiTutorPanel';
 import { QuizFeedback } from '@/components/QuizFeedback';
+import { useScrollToResult } from '@/hooks/useScrollToResult';
 import type { AiMode } from '@/hooks/useDevEnglishStore.ts';
 import { cn } from '@/lib/utils';
 import type {
@@ -149,13 +150,7 @@ export function QuizTab({
   const firstWrongIdx = questions.findIndex((q) => lessonProgress?.answers?.[q.id] && !lessonProgress.answers[q.id].passed);
   const [newSetLoading, setNewSetLoading] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
-  const feedbackRef = useRef<HTMLDivElement>(null);
-  // Setelah kirim, gulir ke hasil penilaian
-  useEffect(() => {
-    if (!submitCount) return;
-    const t = setTimeout(() => feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-    return () => clearTimeout(t);
-  }, [submitCount]);
+  const feedbackRef = useScrollToResult(submitCount);
   const [newSetError, setNewSetError] = useState('');
 
   const answerInputRef = useRef<HTMLTextAreaElement>(null);
