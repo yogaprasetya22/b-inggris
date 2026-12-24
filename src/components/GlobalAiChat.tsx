@@ -180,7 +180,9 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
           body: JSON.stringify({ question, conversationId: activeId, lessonTitle }),
           signal: controller.signal,
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => {
+          throw new Error('Server tidak bisa dihubungi. Muat ulang halaman, atau minta link terbaru.');
+        });
         if (!res.ok || !data.ok) throw new Error(data.error || 'AI gagal menjawab');
         const answerId = data.answerId || `a${Date.now()}`;
         setMessages((m) => [
