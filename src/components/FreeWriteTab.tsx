@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
+import { CorrectionDiff } from '@/components/CorrectionDiff';
 import { Composer } from '@/components/ui/composer';
 import { Disclosure } from '@/components/ui/disclosure';
 import { useScrollToResult } from '@/hooks/useScrollToResult';
@@ -210,6 +211,7 @@ function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boo
       </p>
       {r.summary && <p className="mt-2 text-sm">{r.summary}</p>}
 
+      {changed && <CorrectionDiff className="mt-3" answer={attempt.sentence} correction={r.corrected} />}
       {changed && <Line label="Versi benar" text={r.corrected} onUse={onUse} />}
       {r.natural && r.natural.trim() !== r.corrected.trim() && <Line label="Lebih natural" text={r.natural} onUse={onUse} />}
 

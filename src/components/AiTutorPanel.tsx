@@ -1,3 +1,4 @@
+import { CorrectionDiff } from '@/components/CorrectionDiff';
 import { useEffect, useRef, useState } from 'react';
 import {
   SendHorizontal,
@@ -704,6 +705,9 @@ export function AiTutorPanel({
                           dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(msg.evaluation.reply) }}
                         />
 
+                        {msg.evaluation.correction && thread[idx - 1]?.role === 'user' && (
+                          <CorrectionDiff answer={thread[idx - 1].text} correction={msg.evaluation.correction} />
+                        )}
                         {msg.evaluation.correction && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-3.5 py-2.5">
                             <div className="text-sm sm:text-base">

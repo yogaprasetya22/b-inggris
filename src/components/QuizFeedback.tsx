@@ -1,3 +1,4 @@
+import { CorrectionDiff } from '@/components/CorrectionDiff';
 import { useState } from 'react';
 import { Loader2, SendHorizontal } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -149,6 +150,7 @@ export function QuizFeedback({
         {feedback.aiSummaryReply ? (
           <div className="flex flex-col gap-2 text-foreground">
             <MarkdownHtml raw={feedback.aiSummaryReply} />
+            {feedback.aiCorrection && <CorrectionDiff answer={currentUserAnswer} correction={feedback.aiCorrection} />}
             {feedback.aiCorrection && (
               <div className="text-sm sm:text-base">
                 <strong>Kalimat yang disarankan:</strong>{' '}
