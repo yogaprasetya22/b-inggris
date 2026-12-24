@@ -45,6 +45,7 @@ import {
   evaluateLesson,
   getStudentCurriculum,
   getStudentTheme,
+  getThemeStatus,
   prepareThemeSet,
   setStudentTheme,
   buildTutorMemory,
@@ -367,7 +368,7 @@ function installApi(middlewares: Middlewares) {
         }
 
         if (urlPath === '/api/theme' && req.method === 'GET') {
-          sendJson(res, 200, { ok: true, theme: getStudentTheme(currentStudent()) });
+          sendJson(res, 200, { ok: true, ...getThemeStatus(currentStudent()) });
           return;
         }
 
@@ -379,9 +380,9 @@ function installApi(middlewares: Middlewares) {
             const { released } = setStudentTheme(studentId, theme);
             // Pertemuan berikutnya yang belum dimulai: siapkan soal tema baru sekarang (±30-60 dtk)
             if (released.length) await prepareThemeSet(Math.min(...released), theme).catch(() => {});
-            sendJson(res, 200, { ok: true, theme, released, curriculum: getStudentCurriculum(studentId) });
+            sendJson(res, 200, { ok: true, ...getThemeStatus(studentId), released, curriculum: getStudentCurriculum(studentId) });
           } catch (err) {
-            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Gagal ganti tema' });
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal ganti tema' });
           }
           return;
         }

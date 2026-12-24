@@ -1,35 +1,109 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Lock } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { THEMES, type ThemeId } from '@/utils/themes';
 
-/** Tema contoh & soal. Ganti tema = soal pertemuan yang belum dimulai dibuat ulang sesuai tema. */
-export function ThemePicker({ theme, onChange }: { theme: ThemeId; onChange: (t: ThemeId) => Promise<void> }) {
+export interface ThemeStatus {
+  theme: ThemeId;
+  chosen: boolean;
+  locked: boolean;
+  reason: string;
+}
+
+const IDS = Object.keys(THEMES) as ThemeId[];
+
+/** Pilihan tema di topbar. Terkunci selama kursus berjalan. */
+export function ThemePicker({ status, onChange }: { status: ThemeStatus; onChange: (t: ThemeId) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  return (
-    <label className="relative inline-flex items-center" title="Tema contoh & soal latihan">
-      {busy && <Loader2 className="pointer-events-none absolute left-2.5 size-4 animate-spin text-muted-foreground" />}
-      <select
-        value={theme}
-        disabled={busy}
-        onChange={async (e) => {
-          setBusy(true);
-          try {
-            await onChange(e.target.value as ThemeId);
-          } catch (err) {
-            alert((err as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-        className="h-8 rounded-lg border bg-card px-2 text-xs disabled:opacity-60 data-[busy=true]:pl-8"
-        data-busy={busy}
+  if (status.locked) {
+    return (
+      <span
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs whitespace-nowrap text-muted-foreground"
+        title={status.reason}
       >
-        {(Object.keys(THEMES) as ThemeId[]).map((id) => (
-          <option key={id} value={id}>
-            {busy && id === theme ? 'Menyiapkan soal…' : `Tema: ${THEMES[id].label}`}
-          </option>
-        ))}
-      </select>
-    </label>
+        <Lock className="size-3.5" /> Tema: {THEMES[status.theme].label}
+      </span>
+    );
+  }
+  return (
+    <select
+      value={status.theme}
+      disabled={busy}
+      title="Tema contoh & soal latihan"
+      onChange={async (e) => {
+        setBusy(true);
+        try {
+          await onChange(e.target.value as ThemeId);
+        } catch (err) {
+          alert((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="h-8 rounded-lg border bg-card px-2 text-xs disabled:opacity-60"
+    >
+      {IDS.map((id) => (
+        <option key={id} value={id}>
+          {busy && id === status.theme ? 'Menyiapkan soal…' : `Tema: ${THEMES[id].label}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Pilihan tema di awal kursus (sebelum soal pertama dijawab). */
+export function ThemeOnboarding({ status, onChange }: { status: ThemeStatus; onChange: (t: ThemeId) => Promise<void> }) {
+  const [picked, setPicked] = useState<ThemeId>(status.theme);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const open = !status.chosen && !status.locked;
+
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      await onChange(picked);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open}>
+      <DialogContent showCloseButton={false} className="sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>Mau belajar dengan tema apa?</DialogTitle>
+          <DialogDescription>
+            Tata bahasanya sama, yang berganti contoh dan soalnya. Tema terkunci sampai semua pertemuan selesai, lalu bisa
+            diganti untuk putaran berikutnya.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          {IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setPicked(id)}
+              className={cn(
+                'rounded-lg border px-4 py-3 text-left transition-colors hover:bg-muted/60',
+                picked === id && 'border-primary bg-primary/5'
+              )}
+            >
+              <span className="block text-sm font-medium">{THEMES[id].label}</span>
+              <span className="block text-xs text-muted-foreground">{THEMES[id].world}</span>
+            </button>
+          ))}
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <Button onClick={confirm} disabled={busy} className="self-end">
+          {busy && <Loader2 className="animate-spin" />}
+          {busy ? 'Menyiapkan soal…' : `Mulai dengan tema ${THEMES[picked].label}`}
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }

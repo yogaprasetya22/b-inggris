@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookMarked, BookOpen, KeyRound, Menu, PanelLeftClose, PanelLeftOpen, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModelPicker } from '@/components/ModelPicker';
-import { ThemePicker } from '@/components/ThemePicker';
+import { ThemePicker, type ThemeStatus } from '@/components/ThemePicker';
 import type { ThemeId } from '@/utils/themes';
 import { Progress } from '@/components/ui/progress';
 
@@ -23,7 +23,7 @@ interface TopbarProps {
   studentCode: string;
   accountName?: string;
   onOpenStudentCode: () => void;
-  theme: ThemeId;
+  themeStatus: ThemeStatus | null;
   onChangeTheme: (t: ThemeId) => Promise<void>;
 }
 
@@ -44,7 +44,7 @@ export function Topbar({
   studentCode,
   accountName = '',
   onOpenStudentCode,
-  theme,
+  themeStatus,
   onChangeTheme,
 }: TopbarProps) {
   const pct = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
@@ -108,7 +108,7 @@ export function Topbar({
           </span>
         </div>
 
-        <ThemePicker theme={theme} onChange={onChangeTheme} />
+        {themeStatus && <ThemePicker status={themeStatus} onChange={onChangeTheme} />}
 
         <div className="hidden md:flex">
           <ModelPicker />

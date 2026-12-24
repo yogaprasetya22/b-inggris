@@ -1,4 +1,5 @@
-import { DEFAULT_THEME, parseTheme, type ThemeId } from '@/utils/themes';
+import type { ThemeStatus } from '@/components/ThemePicker';
+import { parseTheme, type ThemeId } from '@/utils/themes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiContextStyle,
@@ -867,13 +868,20 @@ export function useDevEnglishStore() {
     [applyServerCurriculum]
   );
 
-  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME);
+  // null = belum dimuat (pilihan tema awal belum boleh muncul)
+  const [themeStatus, setThemeStatus] = useState<ThemeStatus | null>(null);
+  const readThemeStatus = (d: any): ThemeStatus => ({
+    theme: parseTheme(d.theme),
+    chosen: !!d.chosen,
+    locked: !!d.locked,
+    reason: String(d.reason || ''),
+  });
   useEffect(() => {
     fetch('/api/theme')
       .then((r) => r.json())
-      .then((d) => d.ok && setTheme(parseTheme(d.theme)))
+      .then((d) => d.ok && setThemeStatus(readThemeStatus(d)))
       .catch(() => {});
-  }, []);
+  }, [progress.history.length]);
 
   const changeTheme = useCallback(
     async (next: ThemeId) => {
@@ -882,9 +890,9 @@ export function useDevEnglishStore() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ theme: next }),
       });
-      const data = (await res.json()) as { ok: boolean; theme?: string; curriculum?: Lesson[]; error?: string };
+      const data = (await res.json()) as { ok: boolean; curriculum?: Lesson[]; error?: string };
       if (!data.ok) throw new Error(data.error || 'Gagal ganti tema');
-      setTheme(parseTheme(data.theme));
+      setThemeStatus(readThemeStatus(data));
       applyServerCurriculum(data.curriculum);
       applyHydration(currentLessonId, 0, progressRef.current, activeTab, { sourceCurriculum: data.curriculum });
     },
@@ -1237,7 +1245,7 @@ export function useDevEnglishStore() {
     syncProgressToServer: () => syncProgressToServer(progressRef.current),
     aiGrading,
     requestNewSet,
-    theme,
+    themeStatus,
     changeTheme,
     currentUserAnswer: getUserAnswer(currentQuestion),
   };

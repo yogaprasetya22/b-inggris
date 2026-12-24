@@ -874,6 +874,31 @@ export function getStudentTheme(studentId: string): ThemeId {
   return parseTheme(getAppState(getDb(), themeKey(studentId), DEFAULT_THEME));
 }
 
+/**
+ * Tema dipilih per kursus: bebas sebelum menjawab soal pertama, lalu terkunci sampai semua pertemuan lulus.
+ * `chosen` false = siswa belum pernah memilih → tampilkan pilihan tema di awal.
+ */
+export function getThemeStatus(studentId: string) {
+  const db = getDb();
+  const theme = getStudentTheme(studentId);
+  const chosen = getAppState(db, themeKey(studentId), null) != null;
+  const started =
+    !!db.prepare('SELECT 1 FROM lesson_answers WHERE student_id = ? LIMIT 1').get(studentId) ||
+    !!db.prepare('SELECT 1 FROM student_lessons WHERE student_id = ? AND passed = 1 LIMIT 1').get(studentId);
+  const total = getCurriculumFromDb(db).length;
+  const passed = Number(
+    (db.prepare('SELECT COUNT(*) n FROM student_lessons WHERE student_id = ? AND passed = 1').get(studentId) as SqlRow).n
+  );
+  const finished = total > 0 && passed >= total;
+  const locked = started && !finished;
+  return {
+    theme,
+    chosen,
+    locked,
+    reason: locked ? `Tema terkunci sampai semua ${total} pertemuan selesai (${passed}/${total})` : '',
+  };
+}
+
 function themesInUse(): ThemeId[] {
   const rows = getDb().prepare("SELECT value FROM app_state WHERE key LIKE 'theme:%'").all() as SqlRow[];
   const used = new Set<ThemeId>([DEFAULT_THEME]);
@@ -886,6 +911,8 @@ function themesInUse(): ThemeId[] {
  * jadi saat dibuka mendapat set tema baru. Pertemuan yang sedang dikerjakan tetap, supaya progres tidak hilang.
  */
 export function setStudentTheme(studentId: string, theme: ThemeId): { released: number[] } {
+  const status = getThemeStatus(studentId);
+  if (status.locked && theme !== status.theme) throw new Error(status.reason);
   const db = getDb();
   setAppState(db, themeKey(studentId), theme);
   const rows = db

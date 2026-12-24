@@ -9,6 +9,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { DailyPlan, FREE_TOPIC_KEY, WeaknessCard } from '@/components/DailyPlan';
+import { ThemeOnboarding } from '@/components/ThemePicker';
 import { FreeWriteTab } from '@/components/FreeWriteTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GlobalAiChat } from '@/components/GlobalAiChat';
@@ -86,12 +87,13 @@ export function App() {
         studentCode={getStudentId()}
         accountName={getAccount()?.name || ''}
         onOpenStudentCode={() => setStudentCodeOpen(true)}
-        theme={store.theme}
+        themeStatus={store.themeStatus}
         onChangeTheme={store.changeTheme}
       />
 
       <StudentCodeDialog open={studentCodeOpen} onOpenChange={setStudentCodeOpen} loginError={loginError} />
       <ScrollTopButton />
+      {store.themeStatus && <ThemeOnboarding status={store.themeStatus} onChange={store.changeTheme} />}
       <GlobalAiChat lessonTitle={store.currentLesson.title} speechRate={store.speechRate} />
 
       <div className="flex w-full flex-1 items-start gap-4 px-4 py-4 sm:px-6 sm:py-5">
