@@ -267,7 +267,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold">Tanya AI</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  Tanya apa saja soal bahasa Inggris · Ctrl + J
+                  Tanya apa saja soal bahasa Inggris<span className="hidden sm:inline"> · Ctrl + J</span>
                 </div>
               </div>
               <button
@@ -448,7 +448,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
                   loading={loading}
                   onCancel={() => abortRef.current?.abort()}
                   maxLines={6}
-                  placeholder='Tanya apa saja, misal: kenapa "Is the page working" pakai "is the"?'
+                  placeholder="Tulis pertanyaanmu…"
                   aria-label="Pertanyaan untuk AI"
                   submitLabel="Kirim"
                   onKeyDown={(e) => e.stopPropagation()}
