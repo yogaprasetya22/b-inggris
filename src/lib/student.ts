@@ -103,8 +103,15 @@ export function getAccount(): Account | null {
 
 /** Arahkan ke halaman login Google milik Supabase; kembali ke halaman ini membawa token */
 export async function startGoogleLogin(): Promise<{ ok: boolean; error?: string }> {
-  const res = await fetch('/api/auth/config');
-  const cfg = (await res.json().catch(() => ({}))) as { enabled?: boolean; url?: string };
+  let cfg: { enabled?: boolean; url?: string } | null = null;
+  try {
+    const res = await fetch('/api/auth/config');
+    cfg = res.ok ? await res.json() : null;
+  } catch {
+    cfg = null;
+  }
+  // Server tidak menjawab JSON: link lama / server sedang dinyalakan ulang, bukan .env yang kurang
+  if (!cfg) return { ok: false, error: 'Server tidak bisa dihubungi. Muat ulang halaman, atau minta link terbaru.' };
   if (!cfg.enabled || !cfg.url) return { ok: false, error: 'Login Google belum diatur di server (.env).' };
   const redirect = window.location.origin + window.location.pathname;
   window.location.href = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
