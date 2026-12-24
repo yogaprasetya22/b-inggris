@@ -86,6 +86,8 @@ export function App() {
         studentCode={getStudentId()}
         accountName={getAccount()?.name || ''}
         onOpenStudentCode={() => setStudentCodeOpen(true)}
+        theme={store.theme}
+        onChangeTheme={store.changeTheme}
       />
 
       <StudentCodeDialog open={studentCodeOpen} onOpenChange={setStudentCodeOpen} loginError={loginError} />

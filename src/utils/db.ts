@@ -274,6 +274,11 @@ function initSchema(db: DatabaseSync): void {
     }
   }
 
+  const setCols = db.prepare('PRAGMA table_info(question_sets)').all().map((c) => c.name);
+  if (!setCols.includes('theme')) {
+    db.exec("ALTER TABLE question_sets ADD COLUMN theme TEXT NOT NULL DEFAULT 'programmer'");
+  }
+
   const threadCols = db.prepare('PRAGMA table_info(ai_threads)').all().map((c) => c.name);
   if (!threadCols.includes('examples_json')) {
     db.exec('ALTER TABLE ai_threads ADD COLUMN examples_json TEXT');

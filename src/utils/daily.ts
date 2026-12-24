@@ -3,6 +3,7 @@
  */
 import { runAiJsonPrompt } from './aiTutor.ts';
 import { getAppState, getDb, setAppState } from './db.ts';
+import { DEFAULT_THEME, THEMES, type ThemeId } from './themes.ts';
 
 type SqlRow = Record<string, any>;
 
@@ -92,7 +93,7 @@ export async function getWeaknesses(studentId: string, refresh = false) {
     ...free.map((r) => `- Kalimat bebas: ${r.sentence} | Seharusnya: ${r.corrected}`),
   ].join('\n');
   const prompt = [
-    'Kamu tutor bahasa Inggris untuk programmer Indonesia. Berikut jawaban SALAH terbaru seorang siswa:',
+    'Kamu tutor bahasa Inggris untuk pemula Indonesia. Berikut jawaban SALAH terbaru seorang siswa:',
     lines,
     'Temukan maksimal 3 POLA kesalahan yang paling sering (mis. lupa artikel a/an, tense lampau, urutan kata, to be).',
     'Abaikan typo tunggal. Tulis dalam bahasa Indonesia santai dan singkat.',
@@ -123,16 +124,17 @@ export interface PhraseGroup {
 }
 
 /** Bank potongan kalimat siap pakai untuk satu tugas menulis. Cache permanen per teks tugas. */
-export async function getPhraseBank(task: string, rule: string): Promise<PhraseGroup[]> {
+export async function getPhraseBank(task: string, rule: string, theme: ThemeId = DEFAULT_THEME): Promise<PhraseGroup[]> {
   const t = String(task || '').trim().slice(0, 300);
   if (!t) throw new Error('Tugas kosong');
   const d = db();
-  const key = `phrases:${t}|${String(rule || '').slice(0, 200)}`;
+  const key = `phrases:${theme === DEFAULT_THEME ? '' : `${theme}:`}${t}|${String(rule || '').slice(0, 200)}`;
   const cached = getAppState<PhraseGroup[] | null>(d, key, null);
   if (cached?.length) return cached;
 
   const prompt = [
     'Kamu tutor bahasa Inggris untuk pemula Indonesia yang BELUM hafal kosakata.',
+    `Pakai kosakata dari tema: ${THEMES[theme].world}.`,
     `Tugas menulis siswa: ${t}`,
     rule ? `Aturan: ${rule}` : '',
     'Buat bank POTONGAN KALIMAT siap pakai (chunk 2-6 kata, grammar benar, kata sederhana, tense sesuai tugas).',

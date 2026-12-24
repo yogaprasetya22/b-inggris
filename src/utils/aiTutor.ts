@@ -6,6 +6,8 @@ import path from 'node:path';
 import { findLessonAndQuestionFromDb as findLessonAndQuestion, getDb, getHandbookFromDb, logAiCall } from './db.ts';
 
 /** Naikkan setiap kali isi prompt berubah, supaya log & eval bisa membandingkan versi */
+import { DEFAULT_THEME, THEMES, type ThemeId } from './themes.ts';
+
 export const PROMPT_VERSION = '2026-12-02.memory-grounding';
 import type {
   HandbookEntry,
@@ -1950,10 +1952,12 @@ export async function askGlobalChat({
   question,
   history = [],
   lessonTitle = '',
+  theme = DEFAULT_THEME,
 }: {
   question: string;
   history?: GlobalChatTurn[];
   lessonTitle?: string;
+  theme?: ThemeId;
 }): Promise<{ reply: string; examples: Array<{ en: string; id: string; note?: string }>; inScope: boolean }> {
   const q = String(question || '').trim().slice(0, 2000);
   if (!q) throw new Error('Pertanyaan kosong');
@@ -1963,9 +1967,9 @@ export async function askGlobalChat({
     .join('\n');
 
   const prompt = [
-    'Kamu tutor bahasa Inggris untuk programmer Indonesia (pemula sampai menengah).',
+    `Kamu tutor bahasa Inggris untuk ${THEMES[theme].audience} (pemula sampai menengah).`,
     'Jawab dalam bahasa Indonesia santai dan jelas. Kalimat bahasa Inggris tetap dalam bahasa Inggris.',
-    'Fokus: grammar, kosakata, pengucapan, terjemahan, dan bahasa Inggris di dunia kerja programmer.',
+    `Fokus: grammar, kosakata, pengucapan, terjemahan. Ambil contoh kalimat dari tema: ${THEMES[theme].world}.`,
     'Kalau pertanyaan di luar belajar bahasa Inggris, tolak dengan sopan (inScope false) dan arahkan kembali.',
     'Kalau siswa bertanya "kenapa pakai X", jelaskan ATURANnya, bandingkan dengan pilihan yang salah, lalu beri pola rumus.',
     'Pertanyaan pendek seperti "lagi", "contoh lain", "maksudnya?" merujuk ke percakapan sebelumnya.',
@@ -2011,15 +2015,18 @@ export async function checkFreeSentence({
   task,
   rule,
   sentence,
+  theme = DEFAULT_THEME,
 }: {
   task: string;
   rule: string;
   sentence: string;
+  theme?: ThemeId;
 }): Promise<FreeWriteResult> {
   const s = String(sentence || '').trim().slice(0, 600);
   if (!s) throw new Error('Kalimat masih kosong');
   const prompt = [
-    'Kamu tutor bahasa Inggris yang ramah untuk programmer Indonesia (pemula).',
+    `Kamu tutor bahasa Inggris yang ramah untuk ${THEMES[theme].audience}.`,
+    `Variasi dan contoh pakai tema: ${THEMES[theme].world}.`,
     'Siswa menulis kalimat bebas. Nilai kalimatnya, TANPA skor.',
     `Tugas: ${String(task || 'bebas').slice(0, 300)}`,
     rule ? `Aturan tugas: ${String(rule).slice(0, 300)}` : '',

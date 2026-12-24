@@ -1,3 +1,4 @@
+import { parseTheme } from './src/utils/themes.ts';
 import { getDailyPlan, getPhraseBank, getWeaknesses, recordFreeWrite } from './src/utils/daily.ts';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
@@ -43,6 +44,9 @@ import {
 import {
   evaluateLesson,
   getStudentCurriculum,
+  getStudentTheme,
+  prepareThemeSet,
+  setStudentTheme,
   buildTutorMemory,
   gradeWithAi,
   lastTutorRequest,
@@ -354,10 +358,30 @@ function installApi(middlewares: Middlewares) {
         if (urlPath === '/api/phrase-bank' && req.method === 'POST') {
           try {
             const incoming = await readJsonBody(req);
-            const groups = await getPhraseBank(String(incoming.task || ''), String(incoming.rule || ''));
+            const groups = await getPhraseBank(String(incoming.task || ''), String(incoming.rule || ''), getStudentTheme(currentStudent()));
             sendJson(res, 200, { ok: true, groups });
           } catch (err) {
             sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Bank kata gagal' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/theme' && req.method === 'GET') {
+          sendJson(res, 200, { ok: true, theme: getStudentTheme(currentStudent()) });
+          return;
+        }
+
+        if (urlPath === '/api/theme' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const theme = parseTheme(incoming.theme);
+            const studentId = currentStudent();
+            const { released } = setStudentTheme(studentId, theme);
+            // Pertemuan berikutnya yang belum dimulai: siapkan soal tema baru sekarang (±30-60 dtk)
+            if (released.length) await prepareThemeSet(Math.min(...released), theme).catch(() => {});
+            sendJson(res, 200, { ok: true, theme, released, curriculum: getStudentCurriculum(studentId) });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: err instanceof Error ? err.message : 'Gagal ganti tema' });
           }
           return;
         }
@@ -383,6 +407,7 @@ function installApi(middlewares: Middlewares) {
               task: String(incoming.task || ''),
               rule: String(incoming.rule || ''),
               sentence: String(incoming.sentence || ''),
+              theme: getStudentTheme(currentStudent()),
             });
             recordFreeWrite(currentStudent(), {
               task: String(incoming.task || ''),
@@ -597,7 +622,12 @@ function installApi(middlewares: Middlewares) {
             const question = String(incoming.question || '').trim();
             const conversationId = ensureConversation(studentId, Number(incoming.conversationId) || null, question);
             const history = historyForAi(studentId, conversationId);
-            const answer = await askGlobalChat({ question, history, lessonTitle: String(incoming.lessonTitle || '') });
+            const answer = await askGlobalChat({
+              question,
+              history,
+              lessonTitle: String(incoming.lessonTitle || ''),
+              theme: getStudentTheme(currentStudent()),
+            });
             // Dibatalkan siswa: jangan simpan apa pun
             if (clientGone) return;
             const userId = appendMessage(conversationId, 'user', question);

@@ -1,3 +1,4 @@
+import { DEFAULT_THEME, parseTheme, type ThemeId } from '@/utils/themes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiContextStyle,
@@ -866,6 +867,30 @@ export function useDevEnglishStore() {
     [applyServerCurriculum]
   );
 
+  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME);
+  useEffect(() => {
+    fetch('/api/theme')
+      .then((r) => r.json())
+      .then((d) => d.ok && setTheme(parseTheme(d.theme)))
+      .catch(() => {});
+  }, []);
+
+  const changeTheme = useCallback(
+    async (next: ThemeId) => {
+      const res = await fetch('/api/theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: next }),
+      });
+      const data = (await res.json()) as { ok: boolean; theme?: string; curriculum?: Lesson[]; error?: string };
+      if (!data.ok) throw new Error(data.error || 'Gagal ganti tema');
+      setTheme(parseTheme(data.theme));
+      applyServerCurriculum(data.curriculum);
+      applyHydration(currentLessonId, 0, progressRef.current, activeTab, { sourceCurriculum: data.curriculum });
+    },
+    [applyHydration, applyServerCurriculum, currentLessonId, activeTab]
+  );
+
   const requestNewSet = useCallback(
     async (lessonId: number) => {
       const res = await fetch('/api/lesson/new-set', {
@@ -1212,6 +1237,8 @@ export function useDevEnglishStore() {
     syncProgressToServer: () => syncProgressToServer(progressRef.current),
     aiGrading,
     requestNewSet,
+    theme,
+    changeTheme,
     currentUserAnswer: getUserAnswer(currentQuestion),
   };
 }

@@ -18,6 +18,7 @@ import {
   normalizeAnswer,
   validateQuestionSet,
 } from './questionValidator.ts';
+import { DEFAULT_THEME, parseTheme, THEMES, type ThemeId } from './themes.ts';
 
 type SqlRow = Record<string, any>;
 
@@ -246,12 +247,19 @@ setStudentCurriculumResolver(getStudentCurriculum);
 // Set soal: ambil dari stok, atau cadangan buatan tangan
 // ---------------------------------------------------------------------------
 
-function insertSet(db: DatabaseSync, lessonId: number, source: 'ai' | 'fallback', questions: Question[], assignedTo: string | null): number {
+function insertSet(
+  db: DatabaseSync,
+  lessonId: number,
+  source: 'ai' | 'fallback',
+  questions: Question[],
+  assignedTo: string | null,
+  theme: ThemeId = DEFAULT_THEME
+): number {
   const now = new Date().toISOString();
   const setId = Number(
     db
-      .prepare('INSERT INTO question_sets (lesson_id, source, assigned_to, created_at) VALUES (?, ?, ?, ?)')
-      .run(lessonId, source, assignedTo, now).lastInsertRowid
+      .prepare('INSERT INTO question_sets (lesson_id, source, assigned_to, created_at, theme) VALUES (?, ?, ?, ?, ?)')
+      .run(lessonId, source, assignedTo, now, theme).lastInsertRowid
   );
   const insertQ = db.prepare(
     'INSERT INTO set_questions (id, set_id, lesson_id, sort_order, question_json) VALUES (?, ?, ?, ?, ?)'
@@ -298,11 +306,11 @@ function takeStockSet(db: DatabaseSync, studentId: string, lessonId: number): nu
   const stock = db
     .prepare(
       `SELECT qs.id FROM question_sets qs
-       WHERE qs.lesson_id = ? AND qs.source = 'ai' AND qs.assigned_to IS NULL
+       WHERE qs.lesson_id = ? AND qs.source = 'ai' AND qs.assigned_to IS NULL AND qs.theme = ?
          AND (SELECT COUNT(*) FROM set_questions sq WHERE sq.set_id = qs.id) = ?
        ORDER BY qs.id ASC LIMIT 1`
     )
-    .get(lessonId, SET_SIZE) as SqlRow | undefined;
+    .get(lessonId, getStudentTheme(studentId), SET_SIZE) as SqlRow | undefined;
   if (!stock) return null;
   db.prepare('UPDATE question_sets SET assigned_to = ? WHERE id = ?').run(studentId, Number(stock.id));
   return Number(stock.id);
@@ -351,8 +359,9 @@ export async function requestNewSet(studentId: string, lessonId: number): Promis
     let setId = takeStockSet(db, studentId, lessonId);
     if (setId == null && process.env.AI_SET_GENERATION !== 'off') {
       try {
-        const questions = await generateQuestionSet(lesson);
-        setId = insertSet(db, lessonId, 'ai', questions, studentId);
+        const theme = getStudentTheme(studentId);
+        const questions = await generateQuestionSet(lesson, theme);
+        setId = insertSet(db, lessonId, 'ai', questions, studentId, theme);
       } catch (err) {
         console.warn(`[set-baru] P${lessonId} AI gagal, pakai cadangan: ${(err as Error).message}`);
       }
@@ -482,12 +491,6 @@ export async function gradeWithAi({
 // Generate oleh AI: materi (sekali per pertemuan) & set soal (stok)
 // ---------------------------------------------------------------------------
 
-const SCENARIOS = [
-  'tim startup e-commerce', 'aplikasi kasir toko kopi', 'dashboard rumah sakit', 'aplikasi ojek online',
-  'website sekolah', 'aplikasi bank digital', 'game mobile', 'sistem gudang', 'aplikasi resep masakan',
-  'platform kursus online', 'aplikasi travel', 'toko buku online', 'aplikasi absensi kantor',
-];
-
 function lessonContextBlock(lesson: Lesson): string {
   const formulas = lesson.formulas
     .map((f) => `- ${f.label}: ${f.blocks.map((b) => b.text).join(' + ')} | contoh: ${f.examples.map((e) => e.en).join(' / ')}`)
@@ -513,10 +516,15 @@ function styleExamples(lesson: Lesson): string {
     .join('\n');
 }
 
-function buildSetPrompt(lesson: Lesson, avoidPrompts: string[]): string {
-  const scenario = SCENARIOS[randomInt(SCENARIOS.length)];
+function buildSetPrompt(lesson: Lesson, avoidPrompts: string[], themeId: ThemeId): string {
+  const theme = THEMES[themeId];
+  const scenario = theme.scenarios[randomInt(theme.scenarios.length)];
   return [
-    'Kamu penyusun soal kursus bahasa Inggris untuk programmer pemula Indonesia.',
+    `Kamu penyusun soal kursus bahasa Inggris untuk ${theme.audience}.`,
+    `TEMA: ${theme.world}. Semua situasi, kosakata, dan contoh harus dari tema ini.`,
+    themeId === DEFAULT_THEME
+      ? ''
+      : 'Kalau judul pertemuan menyebut hal khas programmer (standup, bug, commit, API, kode), pakai padanan kasus di tema ini dengan TATA BAHASA yang sama persis.',
     'JANGAN memanggil tool apapun. Balas HANYA satu objek JSON valid.',
     '',
     lessonContextBlock(lesson),
@@ -542,14 +550,14 @@ function buildSetPrompt(lesson: Lesson, avoidPrompts: string[]): string {
   ].join('\n');
 }
 
-export async function generateQuestionSet(lesson: Lesson): Promise<Question[]> {
+export async function generateQuestionSet(lesson: Lesson, theme: ThemeId = DEFAULT_THEME): Promise<Question[]> {
   const db = getDb();
   const recent = db
     .prepare(
       `SELECT sq.question_json FROM set_questions sq JOIN question_sets qs ON qs.id = sq.set_id
-       WHERE qs.lesson_id = ? AND qs.source = 'ai' ORDER BY qs.id DESC, sq.sort_order ASC LIMIT 30`
+       WHERE qs.lesson_id = ? AND qs.source = 'ai' AND qs.theme = ? ORDER BY qs.id DESC, sq.sort_order ASC LIMIT 30`
     )
-    .all(lesson.id) as SqlRow[];
+    .all(lesson.id, theme) as SqlRow[];
   const avoid = recent
     .map((r) => parseJsonSafe<Question | null>(r.question_json, null)?.prompt)
     .filter(Boolean)
@@ -557,7 +565,7 @@ export async function generateQuestionSet(lesson: Lesson): Promise<Question[]> {
 
   let lastErrors: string[] = [];
   for (let attempt = 1; attempt <= GENERATE_ATTEMPTS; attempt += 1) {
-    const data = await runAiJsonPrompt(buildSetPrompt(lesson, avoid), 150_000);
+    const data = await runAiJsonPrompt(buildSetPrompt(lesson, avoid, theme), 150_000);
     const rawList: any[] = Array.isArray(data?.questions) ? data!.questions : [];
     const questions = rawList
       .map((raw, i) => coerceQuestion(raw, `draft-${i + 1}`))
@@ -664,24 +672,33 @@ async function fillOnce(): Promise<void> {
         }
       }
 
-      const setKey = `set-${lesson.id}`;
-      const stock = db
-        .prepare("SELECT COUNT(*) AS cnt FROM question_sets WHERE lesson_id = ? AND source = 'ai' AND assigned_to IS NULL")
-        .get(lesson.id) as SqlRow;
-      if (Number(stock.cnt) >= STOCK_TARGET || (cooldownUntil.get(setKey) || 0) > now) continue;
-      try {
-        const started = Date.now();
-        const questions = await generateQuestionSet(lesson);
-        insertSet(db, lesson.id, 'ai', questions, null);
-        console.log(
-          `[stok-soal] P${lesson.id} +1 set (${((Date.now() - started) / 1000).toFixed(0)} dtk, stok ${Number(stock.cnt) + 1}/${STOCK_TARGET})`
-        );
-      } catch (err) {
-        cooldownUntil.set(setKey, now + 10 * 60_000);
-        console.warn(`[stok-soal] P${lesson.id} gagal: ${(err as Error).message}`);
+      // Stok per tema yang sedang dipakai siswa; tema selain bawaan cukup 1 set cadangan
+      let made = false;
+      for (const theme of themesInUse()) {
+        const target = theme === DEFAULT_THEME ? STOCK_TARGET : 1;
+        const setKey = `set-${lesson.id}-${theme}`;
+        const stock = db
+          .prepare(
+            "SELECT COUNT(*) AS cnt FROM question_sets WHERE lesson_id = ? AND source = 'ai' AND assigned_to IS NULL AND theme = ?"
+          )
+          .get(lesson.id, theme) as SqlRow;
+        if (Number(stock.cnt) >= target || (cooldownUntil.get(setKey) || 0) > now) continue;
+        try {
+          const started = Date.now();
+          const questions = await generateQuestionSet(lesson, theme);
+          insertSet(db, lesson.id, 'ai', questions, null, theme);
+          console.log(
+            `[stok-soal] P${lesson.id} ${theme} +1 set (${((Date.now() - started) / 1000).toFixed(0)} dtk, stok ${Number(stock.cnt) + 1}/${target})`
+          );
+        } catch (err) {
+          cooldownUntil.set(setKey, now + 10 * 60_000);
+          console.warn(`[stok-soal] P${lesson.id} ${theme} gagal: ${(err as Error).message}`);
+        }
+        made = true;
+        break;
       }
       // Satu set per putaran supaya tutor tetap kebagian waktu AI
-      break;
+      if (made) break;
     }
   } finally {
     filling = false;
@@ -845,4 +862,57 @@ export function buildTutorMemory(studentId: string, lessonId: number, questionId
   }
 
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Tema belajar per siswa
+// ---------------------------------------------------------------------------
+
+const themeKey = (studentId: string) => `theme:${studentId}`;
+
+export function getStudentTheme(studentId: string): ThemeId {
+  return parseTheme(getAppState(getDb(), themeKey(studentId), DEFAULT_THEME));
+}
+
+function themesInUse(): ThemeId[] {
+  const rows = getDb().prepare("SELECT value FROM app_state WHERE key LIKE 'theme:%'").all() as SqlRow[];
+  const used = new Set<ThemeId>([DEFAULT_THEME]);
+  for (const r of rows) used.add(parseTheme(parseJsonSafe(r.value, DEFAULT_THEME)));
+  return [...used];
+}
+
+/**
+ * Ganti tema. Pertemuan yang belum dimulai (belum lulus & belum ada jawaban) melepas set lamanya,
+ * jadi saat dibuka mendapat set tema baru. Pertemuan yang sedang dikerjakan tetap, supaya progres tidak hilang.
+ */
+export function setStudentTheme(studentId: string, theme: ThemeId): { released: number[] } {
+  const db = getDb();
+  setAppState(db, themeKey(studentId), theme);
+  const rows = db
+    .prepare(
+      `SELECT sl.lesson_id, sl.set_id FROM student_lessons sl
+       WHERE sl.student_id = ? AND sl.passed = 0 AND sl.set_id IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM lesson_answers la JOIN set_questions sq ON sq.id = la.question_id
+           WHERE la.student_id = sl.student_id AND sq.set_id = sl.set_id
+         )`
+    )
+    .all(studentId) as SqlRow[];
+  for (const r of rows) {
+    db.prepare('UPDATE student_lessons SET set_id = NULL WHERE student_id = ? AND lesson_id = ?').run(studentId, r.lesson_id);
+  }
+  triggerStockFill();
+  return { released: rows.map((r) => Number(r.lesson_id)) };
+}
+
+/** Siapkan 1 set tema untuk pertemuan berikutnya supaya siswa tidak mendapat soal cadangan programmer. */
+export async function prepareThemeSet(lessonId: number, theme: ThemeId): Promise<void> {
+  const db = getDb();
+  const has = db
+    .prepare("SELECT 1 FROM question_sets WHERE lesson_id = ? AND source = 'ai' AND assigned_to IS NULL AND theme = ?")
+    .get(lessonId, theme);
+  if (has) return;
+  const lesson = getCurriculumFromDb(db).find((l) => l.id === lessonId);
+  if (!lesson) return;
+  insertSet(db, lessonId, 'ai', await generateQuestionSet(lesson, theme), null, theme);
 }
