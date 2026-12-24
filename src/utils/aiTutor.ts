@@ -621,6 +621,12 @@ function getWorker(model = DEFAULT_MODEL): WarmAgyWorker {
   return free || pool[0];
 }
 
+/** JSON untuk permintaan yang ditunggu siswa: pakai worker tutor, bukan worker pembuat stok soal yang bisa sibuk lama. */
+export async function runInteractiveJson(prompt: string, purpose: string, timeoutMs = 90000): Promise<Record<string, any> | null> {
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, timeoutMs, tutorModelContext.getStore(), undefined, purpose);
+  return extractJsonObject(result.rawResponse);
+}
+
 export function prewarmAntigravityWorker(model = DEFAULT_MODEL): Promise<unknown> | null {
   return Promise.all(getPool(model).map((w) => w.prewarm()));
 }

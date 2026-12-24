@@ -1,7 +1,7 @@
 /**
  * Latihan hari ini (target harian) + analisis kelemahan dari jawaban salah.
  */
-import { runAiJsonPrompt } from './aiTutor.ts';
+import { runInteractiveJson } from './aiTutor.ts';
 import { getAppState, getDb, setAppState } from './db.ts';
 import { DEFAULT_THEME, THEMES, type ThemeId } from './themes.ts';
 
@@ -99,7 +99,7 @@ export async function getWeaknesses(studentId: string, refresh = false) {
     'Abaikan typo tunggal. Tulis dalam bahasa Indonesia santai dan singkat.',
     'Balas HANYA JSON: {"items":[{"title":"nama pola, maks 6 kata","detail":"1-2 kalimat aturan yang perlu diingat","wrong":"contoh kalimat salah dari jawaban siswa","right":"versi benarnya","practice":"tugas menulis 1 kalimat untuk melatih pola ini, dalam bahasa Indonesia"}]}',
   ].join('\n');
-  const data = await runAiJsonPrompt(prompt, 90000);
+  const data = await runInteractiveJson(prompt, 'weakness');
   const items: Weakness[] = Array.isArray(data?.items)
     ? data!.items
         .filter((w: any) => w && w.title)
@@ -145,7 +145,7 @@ export async function getPhraseBank(task: string, rule: string, theme: ThemeId =
   ]
     .filter(Boolean)
     .join('\n');
-  const data = await runAiJsonPrompt(prompt, 90000);
+  const data = await runInteractiveJson(prompt, 'phrase-bank');
   const groups: PhraseGroup[] = Array.isArray(data?.groups)
     ? data!.groups
         .filter((g: any) => g && Array.isArray(g.items))

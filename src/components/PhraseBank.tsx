@@ -15,9 +15,13 @@ export function PhraseBank({ task, rule, onPick }: { task: string; rule?: string
     groups: [],
   });
 
+  // Disiapkan diam-diam begitu soal tampil, supaya saat dibuka sudah siap (hasil disimpan server per soal)
   useEffect(() => {
     setOpen(false);
-    setState({ status: 'idle', groups: [] });
+    if (task.trim().length < 8) return setState({ status: 'idle', groups: [] });
+    const t = setTimeout(load, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task, rule]);
 
   function load() {
