@@ -176,23 +176,11 @@ async function antigravityConnector(ids: Set<string>): Promise<AiConnector> {
   }
 }
 
-async function claudeCodeConnector(ids: Set<string>): Promise<AiConnector> {
-  const base: AiConnector = { id: 'claude-code', label: 'Claude Code (claude)', available: false, families: [] };
-  try {
-    const version = (await runCli('claude', ['--version'], process.env)).trim();
-    const families = CLAUDE_CODE_MODELS.map((m) => ({ ...m, efforts: [...CLAUDE_CODE_EFFORTS] }));
-    for (const f of families) for (const e of f.efforts) ids.add(`${CLAUDE_PREFIX}${f.id}:${e}`);
-    return { ...base, label: `Claude Code (${version.split(' ')[0]})`, available: true, families };
-  } catch (err) {
-    return { ...base, error: (err as Error).message };
-  }
-}
-
 /** Daftar model per connector CLI yang terpasang. Cache 10 menit. */
 export async function listAiModels(): Promise<{ connectors: AiConnector[]; defaultModel: string }> {
   if (!modelsCache || Date.now() - modelsCache.at > 10 * 60_000) {
     const ids = new Set<string>();
-    const connectors = await Promise.all([antigravityConnector(ids), claudeCodeConnector(ids)]);
+    const connectors = await Promise.all([antigravityConnector(ids)]);
     modelsCache = { at: Date.now(), connectors, ids };
   }
   return { connectors: modelsCache.connectors, defaultModel: DEFAULT_MODEL };
