@@ -41,10 +41,11 @@ export function SpeakButton({
       disabled={loading}
       className={className}
       title="Dengarkan pengucapan Bahasa Inggris"
+      aria-label={label || 'Dengar'}
       onClick={handleSpeak}
     >
       {loading ? <Loader2 className="size-3.5 animate-spin" /> : <Volume2 className="size-3.5" />}
-      <span>{label}</span>
+      {label && <span>{label}</span>}
     </Button>
   );
 }

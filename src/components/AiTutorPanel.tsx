@@ -170,8 +170,8 @@ function AdaptiveExamplesBlock({
       <div className="overflow-hidden rounded-lg border border-slate-200/80 bg-white sm:rounded-xl">
         <div className="hidden border-b border-slate-100 bg-slate-50/70 px-3.5 py-2 text-xs font-semibold text-slate-950 sm:grid sm:grid-cols-[140px_1fr_1fr] sm:gap-3">
           <span>Aspek</span>
-          <span>{leftTitle}</span>
-          <span>{rightTitle}</span>
+          <span className={CMP_LEFT}>{leftTitle}</span>
+          <span className={CMP_RIGHT}>{rightTitle}</span>
         </div>
         <div className="divide-y divide-slate-100">
           {examples.map((ex, idx) => (
@@ -181,29 +181,25 @@ function AdaptiveExamplesBlock({
                   {ex.aspect || ex.context || `Poin ${idx + 1}`}
                 </div>
                 <div className="text-sm text-foreground">
-                  <span className="mr-1 text-xs font-medium text-muted-foreground sm:hidden">{leftTitle}:</span>
+                  <span className={cn('mr-1 text-xs font-semibold sm:hidden', CMP_LEFT)}>{leftTitle}:</span>
                   {ex.left || '-'}
                 </div>
                 <div className="text-sm text-foreground">
-                  <span className="mr-1 text-xs font-medium text-muted-foreground sm:hidden">{rightTitle}:</span>
+                  <span className={cn('mr-1 text-xs font-semibold sm:hidden', CMP_RIGHT)}>{rightTitle}:</span>
                   {ex.right || '-'}
                 </div>
               </div>
               {ex.en && (
-                <div className="flex flex-col gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-mono text-sm font-semibold text-foreground">{ex.en}</span>
+                <div className="flex flex-col gap-1 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1 leading-relaxed">
+                      <span className="font-mono text-sm font-semibold text-foreground">
+                        <MarkedSentence text={ex.en} labels={ex.labels} />
+                      </span>
                       {ex.id && <span className="ml-2 text-sm text-muted-foreground">— {ex.id}</span>}
                     </div>
-                    <SpeakButton text={ex.en} speechRate={speechRate} />
+                    <SpeakButton text={ex.en} speechRate={speechRate} label="" className="size-8 shrink-0 p-0" />
                   </div>
-                  {ex.labels && (
-                    <div className="font-mono text-xs text-foreground">
-                      <span className="font-sans text-muted-foreground">Penanda: </span>
-                      {ex.labels}
-                    </div>
-                  )}
                   {ex.realCase && (
                     <div className="text-xs text-muted-foreground">
                       <span className="font-medium text-foreground">Case nyata: </span>
@@ -1112,4 +1108,40 @@ export function AiTutorPanel({
       </div>
     </Card>
   );
+}
+
+const CMP_LEFT = 'text-sky-700';
+const CMP_RIGHT = 'text-amber-700';
+
+/** "Subject: I · Object: the bug" -> frasa kiri & kanan (abaikan "tidak ada"). */
+function parseCmpLabels(labels?: string): [string[], string[]] {
+  const sides = (labels || '').split('·').map((part) => {
+    const i = part.lastIndexOf(':');
+    const phrase = (i >= 0 ? part.slice(i + 1) : '').trim().replace(/^["']|["']$/g, '');
+    return phrase && !/^tidak ada|^-$/i.test(phrase) ? [phrase] : [];
+  });
+  return [sides[0] || [], sides[1] || []];
+}
+
+/** Kalimat contoh dengan kata kunci diwarnai sesuai kolom perbandingan. */
+function MarkedSentence({ text, labels }: { text: string; labels?: string }) {
+  const [left, right] = parseCmpLabels(labels);
+  const marks = [...left.map((p) => ({ p, cls: CMP_LEFT })), ...right.map((p) => ({ p, cls: CMP_RIGHT }))]
+    .map((m) => ({ ...m, at: text.toLowerCase().indexOf(m.p.toLowerCase()) }))
+    .filter((m) => m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const out: React.ReactNode[] = [];
+  let pos = 0;
+  for (const m of marks) {
+    if (m.at < pos) continue;
+    out.push(text.slice(pos, m.at));
+    out.push(
+      <mark key={m.at} className={cn('rounded bg-transparent underline decoration-2 underline-offset-4', m.cls)}>
+        {text.slice(m.at, m.at + m.p.length)}
+      </mark>,
+    );
+    pos = m.at + m.p.length;
+  }
+  out.push(text.slice(pos));
+  return <>{out}</>;
 }
