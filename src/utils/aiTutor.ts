@@ -204,8 +204,9 @@ const MAX_TURNS_PER_WORKER = Number(process.env.AGY_TUTOR_MAX_TURNS) || 4;
  * dipanaskan di latar belakang, jadi tidak menambah waktu tunggu.
  */
 const FRESH_SESSION_PER_TURN = process.env.AGY_FRESH_SESSION !== 'off';
-// 2 worker hangat: satu melayani, satu siap saat yang lain sibuk / sedang di-restart
-const POOL_SIZE = Math.max(1, Number(process.env.AGY_TUTOR_POOL) || 2);
+// 3 worker hangat: tiap worker butuh ~4 dtk untuk dipanaskan ulang setelah satu jawaban.
+// Dengan 2 worker, pertanyaan berurutan sering mendapat worker yang belum siap (4 dtk -> 9 dtk).
+const POOL_SIZE = Math.max(1, Number(process.env.AGY_TUTOR_POOL) || 3);
 
 function ensureIsolatedAgyHome(): string {
   const agyHome = path.join(os.tmpdir(), 'dev-english-agy-home');
