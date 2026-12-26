@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getUrlParam, setUrlParams, usePersistentState } from '@/lib/urlState';
 import { Check, Copy, History, Maximize2, Minimize2, MessageCircleQuestion, Plus, Trash2, X } from 'lucide-react';
 import { Composer } from '@/components/ui/composer';
 import { SpeakButton } from '@/components/SpeakButton';
@@ -47,19 +48,22 @@ function timeLabel(iso: string) {
  * Modal besar ala aplikasi chat, bisa layar penuh. Riwayat tersimpan di browser.
  */
 export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string; speechRate: number }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => getUrlParam('chat') !== null);
   const [full, setFull] = useState(() => localStorage.getItem(FULL_KEY) === '1');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeId, setActiveId] = useState<number | null>(() => Number(localStorage.getItem(ACTIVE_KEY)) || null);
+  const [activeId, setActiveId] = useState<number | null>(() => Number(getUrlParam('chat')) || Number(localStorage.getItem(ACTIVE_KEY)) || null);
   const [showList, setShowList] = useState(() => localStorage.getItem(LIST_KEY) !== '0' && window.innerWidth >= 900);
   const [typingId, setTypingId] = useState('');
-  const [input, setInput] = useState('');
+  const [input, setInput] = usePersistentState('global-chat-draft', '');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState('');
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Jendela terbuka + percakapan aktif ikut di URL (?chat=12 / ?chat=baru), supaya reload tetap di sini
+  useEffect(() => setUrlParams({ chat: open ? activeId || 'baru' : null }), [open, activeId]);
 
   useEffect(() => {
     if (activeId) localStorage.setItem(ACTIVE_KEY, String(activeId));

@@ -19,6 +19,8 @@ import type {
 import { gradeAnswer } from '@/utils/grader.ts';
 import { calculateLessonsStats } from '@/utils/progressStats.ts';
 
+import { getUrlParam, setUrlParams } from '@/lib/urlState';
+
 const STORAGE_KEY = 'dev-english-sd-progress-v1';
 const NAV_STORAGE_KEY = 'dev-english-sd-nav-v1';
 const CURRICULUM_STORAGE_KEY = 'dev-english-curriculum-v3';
@@ -90,9 +92,16 @@ interface SavedNavState {
 
 function loadSavedNav(curriculum: Lesson[]): SavedNavState | null {
   try {
+    // URL menang (reload / link dibagikan), lalu posisi terakhir di browser ini
+    const fromUrl = getUrlParam('p');
     const raw = localStorage.getItem(NAV_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedNavState>;
+    const parsed: Partial<SavedNavState> =
+      fromUrl !== null
+        ? { lessonId: Number(fromUrl), activeTab: getUrlParam('tab') || undefined, questionIndex: Number(getUrlParam('q') || 1) - 1 }
+        : raw
+          ? JSON.parse(raw)
+          : null;
+    if (!parsed) return null;
     const lesson = curriculum.find((l) => l.id === Number(parsed.lessonId));
     if (!lesson) return null;
     const tab = parsed.activeTab && VALID_TABS.has(parsed.activeTab) ? parsed.activeTab : 'theory';
@@ -107,6 +116,7 @@ function loadSavedNav(curriculum: Lesson[]): SavedNavState | null {
 function saveNavState(nav: SavedNavState): void {
   try {
     localStorage.setItem(NAV_STORAGE_KEY, JSON.stringify(nav));
+    setUrlParams({ p: nav.lessonId, tab: nav.activeTab, q: nav.questionIndex + 1 });
   } catch {
     // Ignore storage quota errors
   }

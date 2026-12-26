@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 import type { AiThreadExample, GradeResult, Question } from '@/types/dev-english.ts';
 import { gradeAnswer } from '@/utils/grader.ts';
 import { useScrollToResult } from '@/hooks/useScrollToResult';
+import { getStudentId } from '@/lib/student';
+import { usePersistentState } from '@/lib/urlState';
 
 interface ReviewCard {
   questionId: string;
@@ -59,19 +61,21 @@ export function useReviewDueCount(refreshKey: unknown) {
 
 export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onChanged?: () => void }) {
   const [state, setState] = useState<ReviewState | null>(null);
-  const [queue, setQueue] = useState<ReviewCard[]>([]);
-  const [started, setStarted] = useState(false);
+  // Sesi yang sedang berjalan disimpan di browser: reload melanjutkan dari soal yang sama
+  const me = getStudentId();
+  const [queue, setQueue] = usePersistentState<ReviewCard[]>(`review-queue:${me}`, []);
+  const [started, setStarted] = usePersistentState(`review-started:${me}`, false);
   const [answer, setAnswer] = useState('');
   const [lego, setLego] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<GradeResult | null>(null);
   const feedbackRef = useScrollToResult(feedback);
   const [lastResult, setLastResult] = useState<{ days?: number | null; mastered?: boolean } | null>(null);
-  const [stats, setStats] = useState({ right: 0, wrong: 0 });
+  const [stats, setStats] = usePersistentState(`review-stats:${me}`, { right: 0, wrong: 0 });
   const [error, setError] = useState('');
   const [retrying, setRetrying] = useState(false);
   // Ulangan mingguan: nama minggu yang sedang diulang + hasil percobaan pertama per soal
-  const [weekly, setWeekly] = useState<string | null>(null);
-  const [firstTry, setFirstTry] = useState<Record<string, { lesson: string; passed: boolean }>>({});
+  const [weekly, setWeekly] = usePersistentState<string | null>(`review-weekly:${me}`, null);
+  const [firstTry, setFirstTry] = usePersistentState<Record<string, { lesson: string; passed: boolean }>>(`review-first:${me}`, {});
   const [similar, setSimilar] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; examples: AiThreadExample[]; error?: string }>({
     status: 'idle',
     examples: [],
@@ -84,11 +88,12 @@ export function ReviewTab({ speechRate, onChanged }: { speechRate: number; onCha
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Gagal memuat');
       setState(data);
-      setQueue(data.cards);
+      // Sesi yang belum selesai dilanjutkan, bukan diganti antrean baru
+      setQueue((cur) => (localStorage.getItem(`review-started:${me}`) === 'true' && cur.length ? cur : data.cards));
     } catch (err) {
       setError((err as Error).message);
     }
-  }, []);
+  }, [me, setQueue]);
 
   useEffect(() => {
     void load();

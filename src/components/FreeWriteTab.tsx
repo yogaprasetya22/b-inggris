@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getStudentId } from '@/lib/student';
+import { getUrlParam, setUrlParams, usePersistentState } from '@/lib/urlState';
 import { ArrowRight, Check, Copy, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
@@ -64,12 +66,25 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
     localStorage.removeItem(FREE_TOPIC_KEY);
     return t;
   });
-  const [taskKey, setTaskKey] = useState<string>(() => (initialTopic ? OWN_TOPIC : tasks[0]?.key || OWN_TOPIC));
-  const [ownTopic, setOwnTopic] = useState(initialTopic);
-  const [sentence, setSentence] = useState('');
+  // Soal yang dipilih ada di URL (?task=...), draf & riwayat di browser: reload kembali ke posisi yang sama
+  const me = getStudentId();
+  const [taskKey, setTaskKey] = useState<string>(
+    () => (initialTopic ? OWN_TOPIC : getUrlParam('task')) || tasks[0]?.key || OWN_TOPIC,
+  );
+  const [ownTopicSaved, setOwnTopic] = usePersistentState(`free-topic:${me}`, '');
+  const ownTopic = ownTopicSaved;
+  useEffect(() => {
+    if (initialTopic) setOwnTopic(initialTopic);
+  }, [initialTopic, setOwnTopic]);
+  const [drafts, setDrafts] = usePersistentState<Record<string, string>>(`free-drafts:${me}`, {});
+  const sentence = drafts[taskKey] || '';
+  const setSentence = (v: string | ((cur: string) => string)) =>
+    setDrafts((d) => ({ ...d, [taskKey]: typeof v === 'function' ? v(d[taskKey] || '') : v }));
   const [loading, setLoading] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
-  const [attempts, setAttempts] = useState<Record<string, Attempt[]>>({});
+  const [attempts, setAttempts] = usePersistentState<Record<string, Attempt[]>>(`free-attempts:${me}`, {});
+  useEffect(() => setUrlParams({ task: taskKey }), [taskKey]);
+  useEffect(() => () => setUrlParams({ task: null }), []);
   const resultRef = useScrollToResult(attempts);
 
   const task: Task =
@@ -84,7 +99,6 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
 
   function pickTask(key: string) {
     setTaskKey(key);
-    setSentence('');
   }
 
   function randomTask() {
@@ -99,7 +113,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
     setSubmitCount((n) => n + 1);
     setLoading(true);
     const key = task.key;
-    const push = (a: Attempt) => setAttempts((all) => ({ ...all, [key]: [a, ...(all[key] || [])] }));
+    const push = (a: Attempt) => setAttempts((all) => ({ ...all, [key]: [a, ...(all[key] || [])].slice(0, 10) }));
     try {
       const res = await fetch('/api/free-write', {
         method: 'POST',
