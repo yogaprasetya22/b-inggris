@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Shuffle, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { appendPhrase, PhraseBank } from '@/components/PhraseBank';
-import { CorrectionDiff } from '@/components/CorrectionDiff';
+import { CorrectionDiff, hasRealErrors } from '@/components/CorrectionDiff';
 import { Composer } from '@/components/ui/composer';
 import { Disclosure } from '@/components/ui/disclosure';
 import { useScrollToResult } from '@/hooks/useScrollToResult';
@@ -200,24 +200,28 @@ function AttemptCard({ attempt, latest, onUse }: { attempt: Attempt; latest: boo
   }
   const v = VERDICT[r.verdict];
   const Icon = v.icon;
-  const changed = r.corrected.trim() && r.corrected.trim() !== attempt.sentence.trim();
+  const changed = !!r.corrected.trim() && r.corrected.trim() !== attempt.sentence.trim();
+  const real = changed && hasRealErrors(attempt.sentence, r.corrected);
+  // Poin yang hanya soal huruf besar / tanda baca tidak diulang di sini
+  const points = r.points.filter((p) => !/huruf (besar|kapital)|kapital|tanda baca|titik di akhir/i.test(p));
   return (
     <div className={cn('rounded-2xl border bg-card p-5 shadow-xs', !latest && 'opacity-70')}>
       <div className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold', v.cls)}>
         <Icon className="size-4" /> {v.label}
       </div>
-      <p className="mt-3 font-mono text-sm text-muted-foreground">
-        {attempt.sentence}
-      </p>
+      {!real && (
+        <p className="mt-3 font-mono text-sm text-muted-foreground">
+          {attempt.sentence}
+        </p>
+      )}
       {r.summary && <p className="mt-2 text-sm">{r.summary}</p>}
 
-      {changed && <CorrectionDiff className="mt-3" answer={attempt.sentence} correction={r.corrected} />}
-      {changed && <Line label="Versi benar" text={r.corrected} onUse={onUse} />}
+      {changed && <CorrectionDiff className="mt-3" answer={attempt.sentence} correction={r.corrected} onUse={onUse} />}
       {r.natural && r.natural.trim() !== r.corrected.trim() && <Line label="Lebih natural" text={r.natural} onUse={onUse} />}
 
-      {r.points.length > 0 && (
+      {points.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-          {r.points.map((p, i) => (
+          {points.map((p, i) => (
             <li key={i}>{p}</li>
           ))}
         </ul>
