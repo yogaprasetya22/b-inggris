@@ -20,6 +20,7 @@ import {
   checkPracticeAnswer,
   explainFormula,
   explainWrongAnswer,
+  explainOptions,
   explainWord,
   isFollowUpRequest,
   findLessonAndQuestion,
@@ -298,6 +299,17 @@ function installApi(middlewares: Middlewares) {
               String(incoming.userAnswer || '')
             );
             sendJson(res, 200, { ok: true, explanation });
+          } catch (err) {
+            sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal menjelaskan' });
+          }
+          return;
+        }
+
+        if (urlPath === '/api/options-explain' && req.method === 'POST') {
+          try {
+            const incoming = await readJsonBody(req);
+            const options = await explainOptions(Number(incoming.lessonId), String(incoming.questionId || ''));
+            sendJson(res, 200, { ok: true, options });
           } catch (err) {
             sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : 'Gagal menjelaskan' });
           }

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Composer } from '@/components/ui/composer';
 import { SpeakButton } from '@/components/SpeakButton';
 import { WrongAnswerExplain } from '@/components/WrongAnswerExplain';
+import { OptionsExplain } from '@/components/OptionsExplain';
 import { cn } from '@/lib/utils';
 import type {
   GradeResult,
@@ -186,6 +187,7 @@ export function QuizFeedback({
 
         {!feedback.passed &&
           question.type !== 'challenge' &&
+          question.type !== 'mcq' &&
           (question.acceptedAnswers?.length ?? 0) > 0 &&
           (lessonProgress?.answers?.[question.id]?.userAnswer || currentUserAnswer) && (
             <WrongAnswerExplain
@@ -195,6 +197,15 @@ export function QuizFeedback({
               speechRate={speechRate}
             />
           )}
+
+        {question.type === 'mcq' && (question.options?.length ?? 0) > 1 && (question.acceptedAnswers?.length ?? 0) > 0 && (
+          <OptionsExplain
+            lessonId={lessonId}
+            questionId={question.id}
+            userAnswer={lessonProgress?.answers?.[question.id]?.userAnswer || currentUserAnswer}
+            speechRate={speechRate}
+          />
+        )}
 
         {(feedback.deep || renderedCases.length > 0) && (
           <div className="flex flex-col gap-4 pt-1">

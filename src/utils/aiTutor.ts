@@ -1946,6 +1946,81 @@ export async function explainWrongAnswer(lessonId: number, questionId: string, u
 }
 
 // ---------------------------------------------------------------------------
+// Pilihan ganda: alasan tiap pilihan (benar/salah) di soal ini
+// ---------------------------------------------------------------------------
+
+export interface OptionExplanation {
+  text: string;
+  correct: boolean;
+  why: string;
+  example: string;
+}
+
+export async function explainOptions(lessonId: number, questionId: string): Promise<OptionExplanation[]> {
+  const found = findLessonAndQuestion({ lessonId, questionId });
+  if (!found) throw new Error('Soal tidak ditemukan.');
+  const { lesson, question } = found;
+  const options = question.options || [];
+  const correct = question.acceptedAnswers?.[0];
+  if (options.length < 2 || !correct) throw new Error('Soal ini bukan pilihan ganda.');
+  const isCorrect = (o: string) => normTerm(o) === normTerm(correct);
+
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS option_explanations (
+    key TEXT PRIMARY KEY, explanation_json TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  const key = `${questionId}::${options.map(normTerm).join('|')}`;
+  const row = db.prepare('SELECT explanation_json FROM option_explanations WHERE key = ?').get(key) as
+    | { explanation_json: string }
+    | undefined;
+  if (row) {
+    try {
+      return JSON.parse(row.explanation_json);
+    } catch {
+      // buat ulang
+    }
+  }
+
+  const prompt = [
+    'Kamu guru bahasa Inggris yang sabar untuk programmer pemula Indonesia. JANGAN memanggil tool. Balas HANYA satu objek JSON valid.',
+    `Pertemuan: ${lesson.title}. Aturan inti: ${lesson.goldenRule}`,
+    `Soal: ${question.prompt}`,
+    question.template ? `Template: ${question.template}` : '',
+    `Pilihan: ${options.map((o) => `"${o}"`).join(', ')}`,
+    `Jawaban benar: "${correct}"`,
+    '',
+    'Untuk SETIAP pilihan, jelaskan dalam 1-2 kalimat Indonesia sederhana:',
+    '- pilihan benar: kenapa cocok di kalimat ini.',
+    '- pilihan salah: kenapa TIDAK cocok di kalimat ini, dan kapan kata itu sebenarnya dipakai.',
+    '- example: untuk pilihan salah, 1 kalimat Inggris pendek yang BENAR memakai kata itu. Untuk pilihan benar, kosongkan.',
+    'Format: {"options":[{"text":"in","why":"...","example":"..."}]}',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const result = await runWithModelFallback((m) => getWorker(m), prompt, 90000, tutorModelContext.getStore(), undefined, 'options-explain');
+  const d = extractJsonObject(result.rawResponse) || {};
+  const byText = new Map<string, any>(
+    (Array.isArray(d.options) ? d.options : []).filter((x: any) => x?.text).map((x: any) => [normTerm(String(x.text)), x])
+  );
+  const explanation: OptionExplanation[] = options.map((o) => {
+    const item = byText.get(normTerm(o));
+    return {
+      text: o,
+      correct: isCorrect(o),
+      why: String(item?.why || '').trim(),
+      example: isCorrect(o) ? '' : String(item?.example || '').trim(),
+    };
+  });
+  if (explanation.some((x) => !x.why)) throw new Error('AI belum berhasil menjelaskan, coba lagi.');
+  db.prepare('INSERT OR REPLACE INTO option_explanations (key, explanation_json, created_at) VALUES (?, ?, ?)').run(
+    key,
+    JSON.stringify(explanation),
+    new Date().toISOString()
+  );
+  return explanation;
+}
+
+// ---------------------------------------------------------------------------
 // Tanya AI global: chat bebas seputar bahasa Inggris, tidak terikat soal tertentu
 // ---------------------------------------------------------------------------
 
