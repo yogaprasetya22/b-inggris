@@ -3,12 +3,19 @@
  *
  *   npm run share
  *   SHARE_PASSWORD=rahasia123 npm run share   → pengunjung wajib login (user: belajar)
- *   NGROK_DOMAIN=nama.ngrok-free.app npm run share  → pakai domain tetap milikmu
+ *   NGROK_DOMAIN=nama.ngrok-free.dev npm run share  → pakai domain tetap milikmu (atau taruh di .env)
  *
  * Langkah: build → server produksi (vite preview + API) → tunnel ngrok → cetak link.
  * Ctrl+C menghentikan keduanya.
  */
 import { spawn, spawnSync } from 'node:child_process';
+
+// .env (tidak di-commit) boleh berisi NGROK_DOMAIN & SHARE_PASSWORD supaya link & login tetap sama tiap restart
+try {
+  process.loadEnvFile('.env');
+} catch {
+  // tanpa .env
+}
 
 const PORT = Number(process.env.PORT) || 4180;
 const children = [];
