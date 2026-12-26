@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getStudentId } from '@/lib/student';
 import { getUrlParam, setUrlParams, usePersistentState } from '@/lib/urlState';
 import { Check, Copy, History, Maximize2, Minimize2, MessageCircleQuestion, Plus, Trash2, X } from 'lucide-react';
 import { Composer } from '@/components/ui/composer';
@@ -55,7 +56,7 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
   const [activeId, setActiveId] = useState<number | null>(() => Number(getUrlParam('chat')) || Number(localStorage.getItem(ACTIVE_KEY)) || null);
   const [showList, setShowList] = useState(() => localStorage.getItem(LIST_KEY) !== '0' && window.innerWidth >= 900);
   const [typingId, setTypingId] = useState('');
-  const [input, setInput] = usePersistentState('global-chat-draft', '');
+  const [input, setInput] = usePersistentState(`global-chat-draft:${getStudentId()}`, '');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -457,7 +458,11 @@ export function GlobalAiChat({ lessonTitle, speechRate }: { lessonTitle?: string
                   placeholder="Tulis pertanyaanmu…"
                   aria-label="Pertanyaan untuk AI"
                   submitLabel="Kirim"
-                  onKeyDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    // Esc tetap menutup; tombol lain jangan memicu shortcut halaman
+                    if (e.key === 'Escape') setOpen(false);
+                    e.stopPropagation();
+                  }}
                 />
               </div>
             </div>

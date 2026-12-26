@@ -5,7 +5,7 @@ export function getUrlParam(key: string): string | null {
   return new URLSearchParams(window.location.search).get(key);
 }
 
-export function setUrlParams(params: Record<string, string | number | null | undefined>): void {
+export function setUrlParams(params: Record<string, string | number | null | undefined>, opts: { push?: boolean } = {}): void {
   const url = new URL(window.location.href);
   for (const [k, v] of Object.entries(params)) {
     if (v === null || v === undefined || v === '') url.searchParams.delete(k);
@@ -13,7 +13,8 @@ export function setUrlParams(params: Record<string, string | number | null | und
   }
   const next = url.pathname + url.search + url.hash;
   if (next !== window.location.pathname + window.location.search + window.location.hash) {
-    history.replaceState(history.state, '', next);
+    if (opts.push) history.pushState(null, '', next);
+    else history.replaceState(history.state, '', next);
   }
 }
 

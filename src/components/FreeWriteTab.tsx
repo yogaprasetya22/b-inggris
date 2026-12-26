@@ -71,24 +71,26 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
   const [taskKey, setTaskKey] = useState<string>(
     () => (initialTopic ? OWN_TOPIC : getUrlParam('task')) || tasks[0]?.key || OWN_TOPIC,
   );
+  // Soal dari URL/awal bisa basi (set soal berganti setelah data server datang): jatuh ke soal pertama
+  const validKey = taskKey === OWN_TOPIC || tasks.some((t) => t.key === taskKey) ? taskKey : tasks[0]?.key || OWN_TOPIC;
   const [ownTopicSaved, setOwnTopic] = usePersistentState(`free-topic:${me}`, '');
   const ownTopic = ownTopicSaved;
   useEffect(() => {
     if (initialTopic) setOwnTopic(initialTopic);
   }, [initialTopic, setOwnTopic]);
   const [drafts, setDrafts] = usePersistentState<Record<string, string>>(`free-drafts:${me}`, {});
-  const sentence = drafts[taskKey] || '';
+  const sentence = drafts[validKey] || '';
   const setSentence = (v: string | ((cur: string) => string)) =>
-    setDrafts((d) => ({ ...d, [taskKey]: typeof v === 'function' ? v(d[taskKey] || '') : v }));
+    setDrafts((d) => ({ ...d, [validKey]: typeof v === 'function' ? v(d[validKey] || '') : v }));
   const [loading, setLoading] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
   const [attempts, setAttempts] = usePersistentState<Record<string, Attempt[]>>(`free-attempts:${me}`, {});
-  useEffect(() => setUrlParams({ task: taskKey }), [taskKey]);
+  useEffect(() => setUrlParams({ task: validKey }), [validKey]);
   useEffect(() => () => setUrlParams({ task: null }), []);
   const resultRef = useScrollToResult(attempts);
 
   const task: Task =
-    tasks.find((t) => t.key === taskKey) || {
+    tasks.find((t) => t.key === validKey) || {
       key: OWN_TOPIC,
       source: 'Topik sendiri',
       title: ownTopic || 'Tulis kalimat apa saja',
@@ -103,7 +105,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
 
   function randomTask() {
     if (!tasks.length) return;
-    const others = tasks.filter((t) => t.key !== taskKey);
+    const others = tasks.filter((t) => t.key !== validKey);
     pickTask((others[Math.floor(Math.random() * others.length)] || tasks[0]).key);
   }
 
@@ -135,7 +137,7 @@ export function FreeWriteTab({ lessons, currentLessonId }: { lessons: Lesson[]; 
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          value={taskKey}
+          value={validKey}
           onChange={(e) => pickTask(e.target.value)}
           className="h-10 w-full min-w-0 rounded-lg border bg-card px-3 text-sm sm:h-9 sm:w-auto sm:max-w-md sm:flex-1"
         >

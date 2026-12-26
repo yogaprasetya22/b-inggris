@@ -19,6 +19,7 @@ import type {
 import { gradeAnswer } from '@/utils/grader.ts';
 import { calculateLessonsStats } from '@/utils/progressStats.ts';
 
+import { getStudentId } from '@/lib/student';
 import { getUrlParam, setUrlParams } from '@/lib/urlState';
 
 const STORAGE_KEY = 'dev-english-sd-progress-v1';
@@ -116,7 +117,9 @@ function loadSavedNav(curriculum: Lesson[]): SavedNavState | null {
 function saveNavState(nav: SavedNavState): void {
   try {
     localStorage.setItem(NAV_STORAGE_KEY, JSON.stringify(nav));
-    setUrlParams({ p: nav.lessonId, tab: nav.activeTab, q: nav.questionIndex + 1 });
+    // Ganti pertemuan/tab = entri riwayat baru (tombol Back kembali ke sini); ganti soal cukup diganti di tempat
+    const moved = getUrlParam('p') !== null && (getUrlParam('p') !== String(nav.lessonId) || getUrlParam('tab') !== nav.activeTab);
+    setUrlParams({ p: nav.lessonId, tab: nav.activeTab, q: nav.questionIndex + 1 }, { push: moved });
   } catch {
     // Ignore storage quota errors
   }
@@ -215,13 +218,31 @@ export function buildAiEvaluationFeedback(
   };
 }
 
+// Draf jawaban Latihan yang belum diperiksa: disimpan per soal supaya reload tidak menghapusnya
+const draftKey = (qid: string) => `quiz-draft:${getStudentId()}:${qid}`;
+function readDraft(qid: string): string {
+  try {
+    return localStorage.getItem(draftKey(qid)) || '';
+  } catch {
+    return '';
+  }
+}
+function writeDraft(qid: string, text: string): void {
+  try {
+    if (text) localStorage.setItem(draftKey(qid), text);
+    else localStorage.removeItem(draftKey(qid));
+  } catch {
+    // kuota penuh
+  }
+}
+
 function hydrateQuestionState(lesson: Lesson, qIndex: number, progress: ProgressState) {
   const q = lesson.questions?.[qIndex];
   const lp = progress.lessons?.[lesson.id];
   const existing = q ? lp?.answers?.[q.id] : null;
 
   const selectedMcq = existing?.userAnswer || '';
-  const typingText = existing?.userAnswer || '';
+  const typingText = existing?.userAnswer || (q ? readDraft(q.id) : '');
   const legoSelectedIndices: number[] = [];
 
   if (q && q.type === 'lego' && existing?.userAnswer && q.words) {
@@ -573,6 +594,17 @@ export function useDevEnglishStore() {
     },
     [activeTab, applyHydration]
   );
+
+  // Tombol Back/Forward browser: ikuti posisi di URL
+  useEffect(() => {
+    function onPop() {
+      const p = getUrlParam('p');
+      if (p === null) return;
+      selectLesson(Number(p), getUrlParam('tab') || 'theory', Number(getUrlParam('q') || 1) - 1);
+    }
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [selectLesson]);
 
   const selectQuestionIndex = useCallback(
     (qIdx: number) => {
@@ -1218,7 +1250,10 @@ export function useDevEnglishStore() {
     removeLegoOrder,
     clearLego,
     typingText,
-    setTypingText,
+    setTypingText: (text: string) => {
+      setTypingText(text);
+      if (currentQuestion) writeDraft(currentQuestion.id, text);
+    },
     lastFeedback,
     aiMode,
     setAiMode,
