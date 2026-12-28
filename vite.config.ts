@@ -102,7 +102,15 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, any>> {
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(payload));
+  const body = JSON.stringify(payload);
+  // Lewat ngrok, JSON besar (progres ~1,4 MB) tanpa kompresi butuh beberapa detik; gzip memangkasnya ~10x
+  if (body.length > 1024 && /\bgzip\b/.test(String(res.req?.headers['accept-encoding'] || ''))) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.end(gzipSync(body, { level: 6 }));
+    return;
+  }
+  res.end(body);
 }
 
 type Middlewares = ViteDevServer['middlewares'];
